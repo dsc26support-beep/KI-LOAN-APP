@@ -1,0 +1,39 @@
+// No secrets or credentials belong in this file. The staging database id is real (an id alone gives no access); the rest are placeholders.
+// Check with `npx wrangler deploy --dry-run --env staging` before use. Do not create resources without owner approval.
+// Secrets are set with `wrangler secret put <NAME> --env <env>`: SESSION_PEPPER (>=32 chars), ENCRYPTION_KEY_ID,
+// ENCRYPTION_KEY (64 hex chars). Each environment must use DIFFERENT secrets, databases and buckets.
+// SMS is OFF unless configured (see docs/sms-provider.md): secrets TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN; vars SMS_PROVIDER,
+// SMS_FROM, SMS_ALLOWED_PREFIXES, SMS_DAILY_CAP and, outside production, SMS_TEST_ALLOWLIST (required). None are set here on purpose.
+// Email is likewise OFF (docs/email-provider.md): secret EMAIL_API_KEY; vars EMAIL_PROVIDER, EMAIL_FROM, EMAIL_DAILY_CAP, EMAIL_TEST_ALLOWLIST.
+{
+  "name": "kiribati-loans-api",
+  "main": "apps/api/src/index.ts",
+  "compatibility_date": "2026-12-01",
+  // The app's screens. Only /api/ reaches the Worker first; the page security headers come from apps/web/public/_headers.
+  "assets": { "directory": "apps/web/public", "run_worker_first": ["/api/*"] },
+  "vars": { "APP_ENV": "demo", "APP_ORIGIN": "http://localhost:8787", "LIVE_LENDING_ENABLED": "false" },
+  "d1_databases": [{ "binding": "DB", "database_name": "kiribati-loans-demo", "database_id": "REPLACE_WITH_DEMO_D1_ID", "migrations_dir": "migrations" }],
+  // Daily housekeeping (apps/api/src/maintenance.ts), 14:17 UTC = 02:17 in Tarawa. Cron triggers are not inherited by [env.*].
+  // Not run on Cloudflare yet. Creating/enabling it on a real account needs owner approval.
+  "triggers": { "crons": ["17 14 * * *"] },
+  // Receipts: add a PRIVATE R2 bucket binding named RECEIPTS per environment (no public access, no custom domain), e.g.
+  // "r2_buckets": [{ "binding": "RECEIPTS", "bucket_name": "REPLACE_WITH_PRIVATE_BUCKET" }]. Not created here: needs owner approval.
+  "env": {
+    // A hosted copy for looking around with FAKE data only. APP_ENV is "demo" on purpose: it accepts synthetic products and nothing
+    // else, while "staging" would refuse every loan step just as production does. Never put real people or products in this database.
+    "staging": {
+      "name": "kiribati-loans-staging",
+      "workers_dev": true,
+      "preview_urls": false,
+      "triggers": { "crons": ["17 14 * * *"] },
+      "vars": { "APP_ENV": "demo", "APP_ORIGIN": "https://kiribati-loans-staging.dsc26-support.workers.dev", "LIVE_LENDING_ENABLED": "false" },
+      "d1_databases": [{ "binding": "DB", "database_name": "kiribati-loans-staging", "database_id": "6d6cbbfd-448c-4c9f-a09b-2c7e799e1b23", "migrations_dir": "migrations" }]
+    },
+    "production": {
+      "triggers": { "crons": ["17 14 * * *"] },
+      // Lending stays OFF until the release gate artefacts exist (docs/compliance.md). Never flip this in this file.
+      "vars": { "APP_ENV": "production", "APP_ORIGIN": "REPLACE_WITH_PRODUCTION_ORIGIN", "LIVE_LENDING_ENABLED": "false" },
+      "d1_databases": [{ "binding": "DB", "database_name": "kiribati-loans-production", "database_id": "REPLACE_WITH_PRODUCTION_D1_ID", "migrations_dir": "migrations" }]
+    }
+  }
+}

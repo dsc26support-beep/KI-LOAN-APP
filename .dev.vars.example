@@ -1,0 +1,8 @@
+# Names only. Never commit real values. Copy to .dev.vars (gitignored) for local development.
+APP_ENV=demo
+APP_ORIGIN=http://localhost:8787
+LIVE_LENDING_ENABLED=false
+# Set via `wrangler secret put` in staging/production, never in files:
+# SESSION_PEPPER, ENCRYPTION_KEY_ID, ENCRYPTION_KEY, OWNER_BOOTSTRAP_TOKEN
+# SMS_PROVIDER_ENDPOINT, SMS_PROVIDER_CREDENTIAL, EMAIL_CREDENTIAL
+# SHEETS_SPREADSHEET_ID, SHEETS_SERVICE_CREDENTIAL

@@ -1,0 +1,32 @@
+{
+  "name": "kiribati-loan-pwa",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": {
+    "node": ">=22.5"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "npm run typecheck && npm run test",
+    "operator": "tsx scripts/operator.ts",
+    "demo": "tsx scripts/demo-server.ts",
+    "demo:code": "tsx scripts/demo-server.ts code",
+    "e2e": "tsx tests/e2e/walk.mjs",
+    "web:version": "tsx scripts/web-version.ts",
+    "preview:build": "tsx scripts/build-preview.mjs",
+    "hosted:prepare": "tsx scripts/hosted-demo-data.ts",
+    "hosted:check": "tsx tests/e2e/hosted-check.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "axe-core": "^4.14.1",
+    "fast-check": "^3.23.0",
+    "miniflare": "^4.20260730.0",
+    "tsx": "^4.23.16",
+    "typescript": "^5.6.0",
+    "vitest": "^2.1.0",
+    "wrangler": "^4.177.0"
+  }
+}
