@@ -109,6 +109,13 @@ check(
   "books balance",
 );
 await page.evaluate(() => (location.hash = "security"));
+// started and then cancelled: finishing would change the owner's real sign-in
+await page.click("text=Set up a new authenticator");
+await page.fill("#authenticator-password", owner.password);
+await page.click("#authenticator button[type=submit]");
+await page.waitForSelector("dialog svg.qr");
+check(true, "a new authenticator can be started (not finished)");
+await page.click("dialog >> text=Cancel");
 await page.click("text=Check the audit record");
 await page.waitForSelector("text=The record is complete");
 check(true, "audit record is complete");
