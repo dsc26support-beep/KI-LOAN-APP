@@ -1,4 +1,5 @@
 import { ApiError, newKey } from "./api.js";
+import { signedCents } from "./statement.js";
 
 /* Small DOM helpers. Text always goes in as text nodes, never as HTML, so server or user text cannot become markup. */
 
@@ -38,7 +39,7 @@ export function parseMoney(text) {
   );
 }
 export const plainMoney = (cents) =>
-  `${Math.trunc(cents / 100)}.${String(cents % 100).padStart(2, "0")}`;
+  `${cents < 0 ? "-" : ""}${Math.trunc(Math.abs(cents) / 100)}.${String(Math.abs(cents) % 100).padStart(2, "0")}`;
 
 const MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split(" ");
 export function date(iso) {
@@ -86,6 +87,8 @@ const STATUS = {
   DEFAULT_DECLARED: ["Default declared", "bad"],
   RECOVERY: ["In recovery", "bad"],
   WRITTEN_OFF: ["Written off", "bad"],
+  WRITTEN_OFF_NOT_RELEASED: ["Written off, still owed", "bad"],
+  DEBT_RELEASED: ["Debt released", "quiet"],
   SETTLED: ["Settled", "good"],
   FUNDED: ["Fully paid out", "good"],
   PARTIALLY_FUNDED: ["Partly paid out", "wait"],
@@ -262,7 +265,7 @@ let formSeq = 0;
 
 /**
  * fields: { name, label, type, hint, value, options, optional, ...attrs }
- *   type "money" gives integer cents, "file" gives a File, "check" a boolean; others give trimmed text.
+ *   type "money" gives integer cents above zero, "balance" gives cents that may be zero or negative, "file" gives a File, "check" a boolean; others give trimmed text.
  * onsubmit(values, key): `key` stays the same until the server gives a definite answer, so pressing the button again after a
  * dropped connection can never do the thing twice.
  */
@@ -306,10 +309,11 @@ export function form({ fields, submit, onsubmit, secondary, oninput, id }) {
       );
     else if (type === "textarea")
       el = h("textarea", { rows: 3, maxlength: 500, ...common, value });
-    else if (type === "money")
+    else if (type === "money" || type === "balance")
       el = h("input", {
         type: "text",
-        inputmode: "decimal",
+        // phone number pads often have no minus sign
+        inputmode: type === "money" ? "decimal" : null,
         autocomplete: "off",
         ...common,
         value,
@@ -332,7 +336,7 @@ export function form({ fields, submit, onsubmit, secondary, oninput, id }) {
       { class: "field" },
       lab,
       help,
-      type === "money"
+      type === "money" || type === "balance"
         ? h(
             "div",
             { class: "money" },
@@ -385,7 +389,13 @@ export function form({ fields, submit, onsubmit, secondary, oninput, id }) {
         if (c === null || c <= 0)
           bad[f.name] = "Enter an amount like 250 or 250.50";
         else out[f.name] = c;
-      } else out[f.name] = v;
+      } else if (f.type === "balance") {
+        const c = signedCents(v);
+        if (c === null) bad[f.name] = "Enter an amount like 250.50 or -20";
+        else out[f.name] = c;
+      } else if (f.minlength && v.length < f.minlength)
+        bad[f.name] = `Write at least ${f.minlength} characters`;
+      else out[f.name] = v;
     }
     return { out, bad };
   };
@@ -431,7 +441,12 @@ export function form({ fields, submit, onsubmit, secondary, oninput, id }) {
       const known = {};
       for (const [k, v] of Object.entries(e.fields ?? {}))
         if (inputs[k])
-          known[k] = /^(invalid|required|weak|future)$/.test(v) ? e.message : v;
+          known[k] = /^(invalid|required|weak|future)$/.test(v)
+            ? e.message
+            : v.replace(
+                /^(min|at least) (\d+) characters$/,
+                "Write at least $2 characters",
+              );
       show(known, errorText(e));
     } finally {
       btn.disabled = false;

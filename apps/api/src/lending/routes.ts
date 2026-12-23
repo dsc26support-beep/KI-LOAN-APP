@@ -57,6 +57,7 @@ import {
 } from "./commands";
 import {
   createDraftApplication,
+  declineApplication,
   getAgreement,
   getApplication,
   getLoan,
@@ -90,6 +91,7 @@ import {
   cancelSchedule,
   createSchedule,
   getSchedule,
+  listHolidays,
 } from "./schedules";
 import {
   closeLoan,
@@ -284,6 +286,21 @@ const ROUTES: Route[] = [
   },
   {
     method: "POST",
+    pattern: "/applications/:id/decline",
+    who: "OWNER",
+    handle: async ({ c, id, b }) => {
+      const x = await b();
+      return out(
+        await declineApplication(c, {
+          applicationId: id,
+          expectedVersion: int(x, "expectedVersion"),
+          reason: str(x, "reason", 1000),
+        }),
+      );
+    },
+  },
+  {
+    method: "POST",
     pattern: "/loans/:id/agreement",
     who: "OWNER",
     handle: async ({ c, id }) => out(await createAgreement(c, { loanId: id })),
@@ -425,6 +442,12 @@ const ROUTES: Route[] = [
   },
 
   /* ------------------------------------------------------------ owner settings */
+  {
+    method: "GET",
+    pattern: "/holidays",
+    who: "OWNER",
+    handle: ({ c }) => listHolidays(c.db),
+  },
   {
     method: "POST",
     pattern: "/holidays",

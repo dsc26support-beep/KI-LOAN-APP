@@ -954,12 +954,16 @@ export async function rejectPaymentClaim(
     i,
     auditBase(c, "claim.reject", "claim", i.claimId, i.reason),
     async () => {
-      const cl = await c.db.first<{ status: string }>(
-        "SELECT status FROM payment_claims WHERE id = ?",
+      // a report sent back for correction can be closed too, or a borrower who never answers would block a write-off for ever
+      const cl = await c.db.first<{ status: string; corrected: number }>(
+        "SELECT status, EXISTS (SELECT 1 FROM payment_claims s WHERE s.prior_claim_id = c.id) AS corrected FROM payment_claims c WHERE id = ?",
         [i.claimId],
       );
       if (!cl) throw notFound();
-      if (cl.status !== "SUBMITTED")
+      if (
+        !["SUBMITTED", "CORRECTION_REQUESTED"].includes(cl.status) ||
+        cl.corrected
+      )
         throw new AppError(409, "BAD_STATE", "Claim is not awaiting review");
       return {
         statements: [

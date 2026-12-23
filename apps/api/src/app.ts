@@ -81,6 +81,8 @@ const SECURITY_HEADERS: Record<string, string> = {
 };
 
 const MAX_BODY_BYTES = 16 * 1024;
+/** A bank statement can hold 2,000 lines. Only the owner's import may be this large. */
+const MAX_STATEMENT_BYTES = 512 * 1024;
 
 function respond(
   status: number,
@@ -102,7 +104,10 @@ function respond(
   return new Response(JSON.stringify(payload), { status, headers });
 }
 
-async function readJson(req: Request): Promise<Record<string, unknown>> {
+async function readJson(
+  req: Request,
+  max = MAX_BODY_BYTES,
+): Promise<Record<string, unknown>> {
   if (
     !(req.headers.get("content-type") ?? "")
       .toLowerCase()
@@ -114,7 +119,7 @@ async function readJson(req: Request): Promise<Record<string, unknown>> {
       "Content-Type must be application/json",
     );
   const text = await req.text();
-  if (new TextEncoder().encode(text).length > MAX_BODY_BYTES)
+  if (new TextEncoder().encode(text).length > max)
     throw new AppError(413, "PAYLOAD_TOO_LARGE", "Request body too large");
   try {
     const v = JSON.parse(text);
@@ -805,7 +810,13 @@ export function createApp(cfg: AppConfig) {
           method: m,
           path,
           query: url.searchParams,
-          body: () => readJson(req),
+          body: () =>
+            readJson(
+              req,
+              a.ctx.role === "OWNER" && path === "/bank/statements"
+                ? MAX_STATEMENT_BYTES
+                : MAX_BODY_BYTES,
+            ),
           idempotencyKey: req.headers.get("idempotency-key"),
           actor: { userId: a.ctx.userId, role: a.ctx.role },
           stepUp: hasRecentMfa(a.ctx, now),

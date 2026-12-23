@@ -265,7 +265,8 @@ export async function writeOffLoan(
         );
       if (
         await c.db.first(
-          "SELECT 1 AS x FROM payment_claims WHERE loan_id = ? AND status IN ('SUBMITTED','CORRECTION_REQUESTED')",
+          // a report the borrower has already corrected is settled by its replacement
+          "SELECT 1 AS x FROM payment_claims c WHERE loan_id = ? AND (status = 'SUBMITTED' OR (status = 'CORRECTION_REQUESTED' AND NOT EXISTS (SELECT 1 FROM payment_claims s WHERE s.prior_claim_id = c.id)))",
           [loan.id],
         )
       )

@@ -87,6 +87,10 @@ for (const s of [
   "entries",
   "reports",
   "months",
+  "accounts",
+  "statements",
+  "holidays",
+  "year/2026",
   "security",
   "home",
 ]) {

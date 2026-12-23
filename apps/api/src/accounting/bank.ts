@@ -275,16 +275,13 @@ export async function importBankStatement(
             c.actor.userId,
             c.now,
           ),
-          ...lines.map((l, idx) =>
-            stmt(
-              "INSERT INTO bank_statement_lines(id,statement_id,line_no,txn_date,amount_cents,description,normalized_reference) VALUES (?,?,?,?,?,?,?)",
-              l.id,
-              id,
-              idx + 1,
-              l.date,
-              l.amount,
-              l.description,
-              l.ref,
+          // one statement for all lines: D1 limits how many queries one request may make
+          stmt(
+            `INSERT INTO bank_statement_lines(id,statement_id,line_no,txn_date,amount_cents,description,normalized_reference)
+               SELECT json_extract(value,'$[0]'), ?, key + 1, json_extract(value,'$[1]'), json_extract(value,'$[2]'), json_extract(value,'$[3]'), json_extract(value,'$[4]') FROM json_each(?)`,
+            id,
+            JSON.stringify(
+              lines.map((l) => [l.id, l.date, l.amount, l.description, l.ref]),
             ),
           ),
         ],
@@ -407,21 +404,29 @@ export async function autoMatchStatement(c: Ctx, i: { statementId: string }) {
             Number(g.amount) === Number(l.amount_cents) &&
             near(g.effective_date, l.txn_date),
         );
-      const statements = [];
+      const pairs: [string, string, string][] = [];
       for (const l of lines) {
         const cand = candidatesOf(l);
         if (cand.length !== 1) continue;
         const g = cand[0]!;
         if (linesOf(g).length !== 1) continue; // ambiguous from the ledger side: leave both for the owner
-        statements.push(
-          matchRow(c, `BMT-${randomToken(8)}`, l.id, g.id, "AUTO"),
-        );
+        pairs.push([`BMT-${randomToken(8)}`, l.id, g.id]);
       }
       return {
-        statements,
+        statements: pairs.length
+          ? [
+              stmt(
+                `INSERT INTO bank_matches(id,statement_line_id,journal_line_id,method,matched_by,matched_at)
+                   SELECT json_extract(value,'$[0]'), json_extract(value,'$[1]'), json_extract(value,'$[2]'), 'AUTO', ?, ? FROM json_each(?)`,
+                c.actor.userId,
+                c.now,
+                JSON.stringify(pairs),
+              ),
+            ]
+          : [],
         outcome: {
-          matched: statements.length,
-          unmatched: lines.length - statements.length,
+          matched: pairs.length,
+          unmatched: lines.length - pairs.length,
         },
       };
     },
