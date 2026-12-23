@@ -15,6 +15,7 @@ Loan-management PWA for a small lender in South Tarawa. This round: let the lend
 - done: Security > Set up a new authenticator; recovery code accepted in the re-confirm dialog
 - done: migration 0021 applied to the hosted demo, code deployed; `hosted:check` 24/24
 - done: vitest 474; `e2e` 445 (STEP_UP=1); `e2e:lender` 400; typecheck clean
+- done: private preview artifact updated; owner told that the earlier 23/23 live check never opened the year-end screen (wrong address, now fixed)
 - unverified: a real authenticator app on a real phone; any browser but Chromium
 
 ## decisions
