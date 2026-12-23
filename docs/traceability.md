@@ -75,7 +75,8 @@ The screens are verified in Chromium against the local demo only. SMS, email, fi
 | §10 | Still TODO on screen: repayment schedules with custom dates and amounts, defining a product's fees. Interest that has built up but was never recorded is left out of a write-off and cannot be recorded as recovered later (stated on screen; policy needs the accountant's decision). No cash accounts. No API either: settlement and hardship requests, notices, consent. No Safari/Firefox, screen-reader or real-phone test; no measured performance budget; English only | TODO | – | – |
 | §11 | Notifications, Sheets mirror, backups/restore, scheduled jobs | TODO | – | – |
 | §13 | Hosted demo copy: wrangler config with the app's files, fake-data import, deploy steps and checks. Live on Cloudflare since 22 Dec 2026 with fake data; `hosted:check` passes 24 of 24 against it (updated 23 Dec 2026) | DONE (demo only) | `wrangler.jsonc`, `scripts/hosted-demo-data.ts`, `docs/hosted-demo.md` | `tests/e2e/hosted-check.mjs` |
-| §13 | CI, production runbook, rollback drill | TODO | – | – |
+| §13 | Automatic checks on GitHub for every pull request and change to `main`: type check, all tests, a trial Cloudflare build, both browser walks. No secrets, read-only, nothing deployed. They do not block merging until the owner adds a rule on `main` | DONE | `.github/workflows/tests.yml` | the runs themselves |
+| §13 | Production runbook, rollback drill | TODO | – | – |
 
 ## Phases (spec §13 milestones)
 1. **Done in this pass:** pure financial/date/gate library, core migration with DB-enforced invariants, tests (52 passing).
@@ -83,7 +84,7 @@ The screens are verified in Chromium against the local demo only. SMS, email, fi
 3. **Phase 3 core done (216 tests; lending HTTP routes in `routes.ts`; reversal, payoff quote and closure in `0005`; excess refunds in `0006`; fees in `0007`; claim corrections in `0008`; schedules and late-fee assessment in `0009`; default/write-off/recovery in `0010`):** application → agreement → OTP acceptance → tranche → payment claim/verify → allocation and journals → receipt; gate-closed servicing (no accrual); backdating and duplicate-credit rejection; the same lifecycle on SQLite and miniflare D1. **Carried forward (not done):** see the TODO rows above (schedules, reversals, settlement, arrears/default/write-off, fees, HTTP routes).
 4. Accounting/business finance/reconciliation.
 5. **PWA done for the routine work**, run on fake data; see §10 rows for what has no screen yet.
-6. Sheets, backups, jobs, security hardening, CI.
+6. Sheets, backups, jobs, security hardening (CI done).
 7. Staging UAT with synthetic data, legal review, owner-controlled release.
 
 ## Assumptions and deviations
