@@ -83,6 +83,15 @@ export async function addHoliday(c: Ctx, i: { date: string; name: string }) {
   );
 }
 
+/** The owner's holiday calendar, newest first. Holidays are never edited or removed, so existing due dates cannot shift. */
+export async function listHolidays(db: Ctx["db"]) {
+  return {
+    holidays: await db.all<{ date: string; name: string }>(
+      "SELECT date, name FROM holidays ORDER BY date DESC LIMIT 500",
+    ),
+  };
+}
+
 /* ------------------------------------------------------------------ schedules */
 
 export type CreateScheduleInput =

@@ -19,7 +19,8 @@ import { totpAt } from "../apps/api/src/totp";
 import { seedDemo } from "./demo-seed";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-const dir = join(root, ".demo"); // gitignored
+// gitignored; DEMO_DIR lets two demos run side by side
+const dir = join(root, process.env.DEMO_DIR ?? ".demo");
 const credFile = join(dir, "sign-in.json");
 
 if (process.argv[2] === "code") {

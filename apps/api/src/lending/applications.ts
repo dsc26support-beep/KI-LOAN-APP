@@ -8,7 +8,9 @@ import {
   auditBase,
   gateEnv,
   notFound,
+  outbox,
   requireGate,
+  requireOwner,
   run,
 } from "./commands";
 import { loadGateProduct, loadLedgerState, loadProductVersion } from "./load";
@@ -169,6 +171,60 @@ export async function withdrawApplication(
           [c.now],
         ),
         outcome: { applicationId: i.applicationId, status: "WITHDRAWN" },
+      };
+    },
+  );
+}
+
+/**
+ * The owner declines an application that is waiting for a decision. Final for that application; the borrower may apply again.
+ * Works while the release gate is closed, because it creates no obligation. The reason is kept in the audit record only: the
+ * borrower sees that it was not accepted, not why.
+ */
+export async function declineApplication(
+  c: Ctx,
+  i: { applicationId: string; expectedVersion: number; reason: string },
+) {
+  requireOwner(c);
+  return run(
+    c,
+    "application.decline",
+    i,
+    auditBase(
+      c,
+      "application.decline",
+      "application",
+      i.applicationId,
+      i.reason,
+    ),
+    async () => {
+      if (i.reason.trim().length < 10)
+        throw new AppError(422, "VALIDATION", "A reason is required", {
+          reason: "at least 10 characters",
+        });
+      const app = await c.db.first<{ status: string }>(
+        "SELECT status FROM applications WHERE id = ?",
+        [i.applicationId],
+      );
+      if (!app) throw notFound();
+      if (!["SUBMITTED", "UNDER_REVIEW"].includes(app.status))
+        throw new AppError(
+          409,
+          "BAD_STATE",
+          "Application is not awaiting a decision",
+        );
+      return {
+        statements: [
+          ...versionGuardedUpdate(
+            "applications",
+            i.applicationId,
+            i.expectedVersion,
+            "status = 'REJECTED', updated_at = ?",
+            [c.now],
+          ),
+          outbox("application.declined", i.applicationId, {}, c.now),
+        ],
+        outcome: { applicationId: i.applicationId, status: "REJECTED" },
       };
     },
   );
@@ -406,6 +462,13 @@ export async function getLoan(db: Db, actor: Actor, id: string) {
     [id],
   );
   const owner = actor.role === "OWNER";
+  const recoveries = owner
+    ? await db.all<{ id: string; amount_cents: number; received_date: string }>(
+        "SELECT id, amount_cents, received_date FROM recoveries WHERE loan_id = ? ORDER BY rowid DESC",
+        [id],
+      )
+    : [];
+  const recoveredCents = recoveries.reduce((s, x) => s + x.amount_cents, 0);
   return {
     ...loanView(r, owner),
     balances: {
@@ -422,7 +485,18 @@ export async function getLoan(db: Db, actor: Actor, id: string) {
       : null,
     writtenOff:
       owner && (wo?.p ?? 0) + (wo?.i ?? 0) + (wo?.f ?? 0) > 0
-        ? { principalCents: wo!.p, interestCents: wo!.i, feeCents: wo!.f }
+        ? {
+            principalCents: wo!.p,
+            interestCents: wo!.i,
+            feeCents: wo!.f,
+            recoveredCents,
+            remainingCents: wo!.p + wo!.i + wo!.f - recoveredCents,
+            recoveries: recoveries.map((x) => ({
+              id: x.id,
+              amountCents: x.amount_cents,
+              receivedDate: x.received_date,
+            })),
+          }
         : undefined,
   };
 }

@@ -45,6 +45,10 @@ const PARENT = {
   entries: "money",
   reports: "money",
   months: "money",
+  year: "money",
+  statements: "money",
+  statement: "money",
+  holidays: "loans",
 };
 
 const $ = (id) => document.getElementById(id);

@@ -1,5 +1,6 @@
-import { download, get, newKey, post, today, upload } from "./api.js";
+import { download, get, post, today } from "./api.js";
 import { go, reload } from "./app.js";
+import { bookViews } from "./books.js";
 import {
   loanWords,
   owed,
@@ -8,13 +9,23 @@ import {
   scheduleTable,
   termsView,
 } from "./borrower.js";
+import {
+  FILE,
+  REASON,
+  accountsActive,
+  ask,
+  exportButtons,
+  monthStart,
+  moneyNav,
+  opener,
+  uploader,
+} from "./kit.js";
 import { sessionsPanel } from "./sessions.js";
 import {
   accountOptions,
   actionButton,
   confirmBox,
   date,
-  dialog,
   facts,
   form,
   h,
@@ -33,12 +44,6 @@ import {
   words,
 } from "./ui.js";
 
-const REASON = (label = "Reason") => ({
-  name: "reason",
-  label,
-  type: "textarea",
-  hint: "Kept in the audit record",
-});
 const METHOD = {
   name: "method",
   label: "How you checked the money arrived",
@@ -48,62 +53,25 @@ const METHOD = {
     ["OWNER_ENTRY_WITH_EVIDENCE", "I have other proof (attach it)"],
   ],
 };
-const FILE = {
-  type: "file",
-  accept: "image/png,image/jpeg,image/webp,application/pdf",
-  hint: "PNG, JPEG, WebP or PDF, up to 5 MB",
-};
-const accountsActive = async () =>
-  (await get("/financial-accounts")).accounts.filter(
-    (a) => a.status === "ACTIVE",
-  );
-const monthStart = () => `${today().slice(0, 7)}-01`;
-
-/** Uploads once per chosen file, so repeating a form after a lost connection does not store it twice. */
-function uploader() {
-  let sent = null;
-  return async (file, key) => {
-    if (!file) return undefined;
-    const tag = `${file.name}|${file.size}|${file.lastModified}`;
-    if (sent?.tag !== tag)
-      sent = {
-        tag,
-        id: (await upload("/receipts", file, `${key}-file`)).attachmentId,
-      };
-    return sent.id;
-  };
-}
-
-/** A form in a dialog: used for every decision so the consequence is on screen next to the fields. */
-function ask(heading, lines, spec, done) {
-  const d = dialog(
-    heading,
-    h(
-      "div",
-      {},
-      lines.map((l) => (l instanceof Node ? l : h("p", {}, l))),
-      form({
-        ...spec,
-        secondary: h(
-          "button",
-          { type: "button", class: "plain", onclick: () => d.close() },
-          "Cancel",
-        ),
-        onsubmit: async (v, key) => {
-          const r = await spec.onsubmit(v, key);
-          d.close();
-          if (done) toast(done);
-          reload();
-          return r;
-        },
-      }),
-    ),
-  );
-}
-const opener = (text, fn, cls = "plain") =>
-  h("button", { type: "button", class: cls, onclick: fn }, text);
-
 /* ------------------------------------------------------------ claims */
+
+const rejectClaim = (c) =>
+  ask(
+    "Reject this payment report",
+    ["Use this when the money did not arrive. The borrower sees your reason."],
+    {
+      id: "reject",
+      fields: [{ ...REASON(), hint: "The borrower will read this" }],
+      submit: "Reject",
+      onsubmit: (v, key) =>
+        post(
+          `/payment-claims/${c.id}/reject`,
+          { ...v, expectedVersion: c.version },
+          key,
+        ),
+    },
+    "Report rejected",
+  );
 
 function claimCard(c, accounts) {
   const verify = () =>
@@ -198,25 +166,6 @@ function claimCard(c, accounts) {
       },
       "Correction requested",
     );
-  const reject = () =>
-    ask(
-      "Reject this payment report",
-      [
-        "Use this when the money did not arrive. The borrower sees your reason.",
-      ],
-      {
-        id: "reject",
-        fields: [{ ...REASON(), hint: "The borrower will read this" }],
-        submit: "Reject",
-        onsubmit: (v, key) =>
-          post(
-            `/payment-claims/${c.id}/reject`,
-            { ...v, expectedVersion: c.version },
-            key,
-          ),
-      },
-      "Report rejected",
-    );
   return h(
     "article",
     { class: "card" },
@@ -250,14 +199,14 @@ function claimCard(c, accounts) {
         "plain",
       ),
       c.status === "SUBMITTED" && opener("Ask for a correction", correct),
-      c.status === "SUBMITTED" && opener("Reject", reject),
+      c.status === "SUBMITTED" && opener("Reject", () => rejectClaim(c)),
     ),
   );
 }
 
 /* ------------------------------------------------------------ loan actions */
 
-function loanActions(loan, act, sch, accounts) {
+function loanActions(loan, act, sch, accounts, q, fees) {
   const id = loan.id;
   const uploadOnce = uploader();
   const pending = act.tranches.filter((t) => t.status === "PENDING");
@@ -269,6 +218,30 @@ function loanActions(loan, act, sch, accounts) {
     loan.approvedCapCents -
     loan.disbursedCents -
     pending.reduce((s, t) => s + t.approvedCents, 0);
+  const inDefault = ["DEFAULT_DECLARED", "RECOVERY"].includes(
+    loan.creditStatus,
+  );
+  const versioned = (path, v, key) =>
+    post(`/loans/${id}/${path}`, { ...v, expectedVersion: loan.version }, key);
+  const transferFields = (amount, dateName, dateLabel, account, cents) => [
+    {
+      name: "amountCents",
+      label: amount,
+      type: "money",
+      value: cents ? plainMoney(cents) : undefined,
+    },
+    {
+      name: dateName,
+      label: dateLabel,
+      type: "date",
+      max: today(),
+      value: today(),
+    },
+    { name: "accountId", label: account, options: accountOptions(accounts) },
+    { name: "provider", label: "Sent through", maxlength: 64 },
+    { name: "reference", label: "Transfer reference", maxlength: 128 },
+    { name: "evidence", label: "Proof of transfer", ...FILE },
+  ];
   const b = [];
 
   if (loan.lifecycleStatus === "PENDING_AGREEMENT")
@@ -475,6 +448,102 @@ function loanActions(loan, act, sch, accounts) {
         ),
       ),
       sch &&
+        opener("Remove the schedule", () =>
+          ask(
+            "Remove the repayment schedule",
+            [
+              "The loan then has no repayment dates, so nothing on it can be overdue. What the borrower owes does not change.",
+            ],
+            {
+              id: "unschedule",
+              fields: [REASON()],
+              submit: "Remove schedule",
+              onsubmit: (v, key) =>
+                post(`/loans/${id}/schedule/cancel`, v, key),
+            },
+            "Schedule removed",
+          ),
+        ),
+      loan.balances.excessCreditCents > 0 &&
+        opener("Pay back money held", () =>
+          ask(
+            "Pay back money held for the borrower",
+            [
+              `You hold ${money(loan.balances.excessCreditCents)} that the borrower paid over what they owed. Send it first, then record it here.`,
+            ],
+            {
+              id: "refund",
+              fields: transferFields(
+                "Amount sent back",
+                "transferDate",
+                "Date sent",
+                "Sent from",
+                loan.balances.excessCreditCents,
+              ),
+              submit: "Record refund",
+              onsubmit: async ({ evidence, ...v }, key) =>
+                post(
+                  `/loans/${id}/excess-refunds`,
+                  { ...v, evidenceId: await uploadOnce(evidence, key) },
+                  key,
+                ),
+            },
+            "Refund recorded",
+          ),
+        ),
+      !inDefault &&
+        fees.length > 0 &&
+        opener("Charge a fee", () =>
+          ask(
+            "Charge a fee",
+            [
+              "Only fees written in the borrower's agreement can be charged, at the amount written there. Each can be charged once a day.",
+            ],
+            {
+              id: "fee",
+              fields: [
+                {
+                  name: "feeType",
+                  label: "Fee",
+                  options: fees.map((x) => [
+                    x.feeType,
+                    `${words(x.feeType)}, ${money(x.amountCents)}`,
+                  ]),
+                },
+                REASON(),
+              ],
+              submit: "Charge fee",
+              onsubmit: (v, key) =>
+                post(`/loans/${id}/fees`, { ...v, periodKey: today() }, key),
+            },
+            "Fee charged",
+          ),
+        ),
+      q?.feesDueCents > 0 &&
+        opener("Cancel unpaid fees", () =>
+          ask(
+            "Cancel unpaid fees",
+            [
+              `${money(q.feesDueCents)} of fees is unpaid. The borrower will not owe what you cancel.`,
+            ],
+            {
+              id: "waive",
+              fields: [
+                {
+                  name: "amountCents",
+                  label: "Amount to cancel",
+                  type: "money",
+                  value: plainMoney(q.feesDueCents),
+                },
+                REASON(),
+              ],
+              submit: "Cancel fees",
+              onsubmit: (v, key) => post(`/loans/${id}/fee-waivers`, v, key),
+            },
+            "Fees cancelled",
+          ),
+        ),
+      sch &&
         opener("Charge late fees", () =>
           ask(
             "Charge late fees",
@@ -511,7 +580,7 @@ function loanActions(loan, act, sch, accounts) {
           "Loan closed",
         ),
       ),
-      !["DEFAULT_DECLARED", "RECOVERY"].includes(loan.creditStatus) &&
+      !inDefault &&
         opener("Declare a default", () =>
           ask(
             "Declare a default",
@@ -529,7 +598,10 @@ function loanActions(loan, act, sch, accounts) {
                     ["OWNER_DETERMINATION", "Another reason"],
                   ],
                 },
-                REASON(),
+                {
+                  ...REASON(),
+                  hint: "Kept in the audit record. For another reason, write at least 20 characters.",
+                },
               ],
               submit: "Declare default",
               onsubmit: (v, key) =>
@@ -543,6 +615,135 @@ function loanActions(loan, act, sch, accounts) {
           ),
         ),
     );
+    // a write-off covers what the books hold; interest still building up was never recorded, so it is not part of it
+    const { principalCents, interestDueCents, feesDueCents } = loan.balances;
+    const total = principalCents + interestDueCents + feesDueCents;
+    const lost = q.totalPayoffCents - total;
+    if (inDefault)
+      b.push(
+        loan.creditStatus === "DEFAULT_DECLARED" &&
+          opener("Start recovery", () =>
+            ask(
+              "Start recovery",
+              [
+                "Records that you are now collecting this debt. It does not change what is owed. This step cannot be undone.",
+              ],
+              {
+                id: "recovery",
+                fields: [REASON()],
+                submit: "Start recovery",
+                onsubmit: (v, key) => versioned("recovery/start", v, key),
+              },
+              "Recovery started",
+            ),
+          ),
+        loan.creditStatus === "DEFAULT_DECLARED" &&
+          opener("Withdraw the default", () =>
+            ask(
+              "Withdraw the default",
+              [
+                "Use this when the borrower has caught up or you agreed a way forward. The loan goes back to normal.",
+              ],
+              {
+                id: "undefault",
+                fields: [REASON()],
+                submit: "Withdraw default",
+                onsubmit: (v, key) => versioned("default/revoke", v, key),
+              },
+              "Default withdrawn",
+            ),
+          ),
+        opener("Write off", () =>
+          ask(
+            "Write off this loan",
+            [
+              `${money(total)} becomes a loss in your books today. The borrower still owes it, and you can record money that comes in later.`,
+              lost > 0 &&
+                `${money(lost)} of interest has built up but was never recorded in your books. It is left out, so you cannot record collecting it afterwards.`,
+              note(
+                "bad",
+                h(
+                  "p",
+                  {},
+                  "This cannot be undone. Decide every payment report and pay back any money held first.",
+                ),
+              ),
+            ],
+            {
+              id: "writeoff",
+              fields: [
+                REASON(),
+                {
+                  name: "sure",
+                  type: "check",
+                  label: `I want to write off ${money(total)}`,
+                },
+              ],
+              submit: "Write off",
+              onsubmit: ({ reason }, key) =>
+                versioned("write-off", { reason }, key),
+            },
+            "Loan written off",
+          ),
+        ),
+      );
+  }
+  if (loan.closureStatus === "WRITTEN_OFF_NOT_RELEASED") {
+    const left_ = loan.writtenOff.remainingCents;
+    b.push(
+      opener(
+        "Record money recovered",
+        () =>
+          ask(
+            "Record money recovered",
+            [
+              `${money(left_)} of the written-off amount has not come back. Money recovered counts as income.`,
+            ],
+            {
+              id: "recovered",
+              fields: transferFields(
+                "Amount received",
+                "receivedDate",
+                "Date received",
+                "Received in",
+              ),
+              submit: "Record recovery",
+              onsubmit: async ({ evidence, ...v }, key) =>
+                post(
+                  `/loans/${id}/recoveries`,
+                  { ...v, evidenceId: await uploadOnce(evidence, key) },
+                  key,
+                ),
+            },
+            "Recovery recorded",
+          ),
+        null,
+      ),
+      opener("Release the debt", () =>
+        ask(
+          "Release the borrower from this debt",
+          [
+            `The borrower will no longer owe the ${money(left_)} that is left, and may apply for a loan again.`,
+            note("bad", h("p", {}, "This is final and cannot be undone.")),
+          ],
+          {
+            id: "release",
+            fields: [
+              REASON(),
+              {
+                name: "sure",
+                type: "check",
+                label: `I give up my claim to ${money(left_)}`,
+              },
+            ],
+            submit: "Release the debt",
+            onsubmit: ({ reason }, key) =>
+              versioned("debt-release", { reason }, key),
+          },
+          "Debt released",
+        ),
+      ),
+    );
   }
   return b.filter(Boolean);
 }
@@ -555,43 +756,14 @@ const KIND = {
   EXPENSE: "Expense",
 };
 
-const moneyNav = (here) =>
-  h(
-    "nav",
-    { class: "tabs", "aria-label": "Money" },
-    [
-      ["money", "Accounts"],
-      ["entries", "Income and costs"],
-      ["reports", "Reports"],
-      ["months", "Month end"],
-    ].map(([k, t]) => {
-      const a = link(k, t);
-      if (k === here) a.setAttribute("aria-current", "page");
-      return a;
-    }),
-  );
-const exportButtons = (path, name) =>
-  h(
-    "div",
-    { class: "actions" },
-    ["csv", "pdf"].map((f) =>
-      actionButton(
-        `Download ${f.toUpperCase()}`,
-        () =>
-          download(
-            `${path}${path.includes("?") ? "&" : "?"}format=${f}`,
-            `${name}.${f}`,
-          ),
-        "plain",
-      ),
-    ),
-  );
 const accountRows = (rows) =>
   rows
     .filter((r) => r.debitCents || r.creditCents)
     .map((r) => [r.name, money(r.balanceCents)]);
 
 export const ownerViews = {
+  ...bookViews,
+
   async home() {
     const t = today();
     const [bs, inc, claims, apps, unverified, accounts, control] =
@@ -737,6 +909,10 @@ export const ownerViews = {
               ["Borrower", (c) => c.borrowerName],
               ["Amount", (c) => money(c.amountCents), "num"],
               ["Loan", (c) => link(`loan-${c.loanId}`, c.loanId)],
+              [
+                "",
+                (c) => opener("Reject", () => rejectClaim(c), "plain small"),
+              ],
             ],
             fixing.claims,
           ),
@@ -834,10 +1010,38 @@ export const ownerViews = {
               go(`loan-${r.loanId}`);
             },
           }),
+        ),
+      waiting &&
+        section(
+          "Decline",
           h(
             "p",
-            { class: "hint" },
-            "Declining is not available yet. Leave the application here, or ask the borrower to withdraw it.",
+            {},
+            "The borrower sees that it was not accepted, but not your reason. They can apply again.",
+          ),
+          h(
+            "div",
+            { class: "actions" },
+            opener("Decline application", () =>
+              ask(
+                "Decline this application",
+                [
+                  "This cannot be undone. Tell the borrower why yourself: the app does not send them a message.",
+                ],
+                {
+                  id: "decline",
+                  fields: [REASON("Why you are declining")],
+                  submit: "Decline application",
+                  onsubmit: (v, key) =>
+                    post(
+                      `/applications/${id}/decline`,
+                      { ...v, expectedVersion: a.version },
+                      key,
+                    ),
+                },
+                "Application declined",
+              ),
+            ),
           ),
         ),
     ];
@@ -851,6 +1055,7 @@ export const ownerViews = {
         "div",
         { class: "actions" },
         link("applications", "Applications", "button plain"),
+        link("holidays", "Holidays", "button plain"),
       ),
       table(
         "Loans",
@@ -867,6 +1072,56 @@ export const ownerViews = {
     ];
   },
 
+  async holidays() {
+    const { holidays } = await get("/holidays");
+    return [
+      title("Holidays"),
+      h(
+        "p",
+        {},
+        "Repayments that fall on a weekend or one of these days move to a working day. This only affects schedules you make from now on.",
+      ),
+      form({
+        id: "holiday",
+        fields: [
+          { name: "date", label: "Date", type: "date" },
+          { name: "name", label: "Name", maxlength: 100 },
+        ],
+        submit: "Add holiday",
+        onsubmit: async (v, key) => {
+          if (
+            !(await confirmBox(
+              "Add this holiday?",
+              [
+                `${date(v.date)}: ${v.name}`,
+                "A holiday cannot be changed or removed once it is added, so check the date.",
+              ],
+              "Add it",
+            ))
+          )
+            return;
+          await post("/holidays", v, key);
+          toast("Holiday added");
+          reload();
+        },
+      }),
+      table(
+        "Holidays",
+        [
+          ["Date", (x) => date(x.date)],
+          ["Name", (x) => x.name],
+        ],
+        holidays,
+        "No holidays entered yet.",
+      ),
+      h(
+        "div",
+        { class: "actions" },
+        link("loans", "Back to loans", "button plain"),
+      ),
+    ];
+  },
+
   async loan(id) {
     const loan = await get(`/loans/${id}`);
     const [q, sch, act, history, accounts] = await Promise.all([
@@ -876,7 +1131,15 @@ export const ownerViews = {
       get(`/loans/${id}/status-history`),
       accountsActive(),
     ]);
-    const buttons = loanActions(loan, act, sch, accounts);
+    // late fees have their own action, tied to each missed repayment
+    const fees =
+      loan.lifecycleStatus === "ACTIVE" && loan.agreement
+        ? (
+            (await get(`/agreements/${loan.agreement.id}`)).terms.fees ?? []
+          ).filter((x) => x.feeType !== "LATE_PAYMENT")
+        : [];
+    const buttons = loanActions(loan, act, sch, accounts, q, fees);
+    const wo = loan.writtenOff;
     const last = act.payments.find((p) => p.status === "VERIFIED");
     return [
       title(loan.borrowerName, h("p", { class: "hint" }, `Loan ${loan.id}`)),
@@ -951,6 +1214,32 @@ export const ownerViews = {
             more(
               "More actions",
               h("div", { class: "actions" }, buttons.slice(2)),
+            ),
+        ),
+      wo &&
+        section(
+          "Written off",
+          facts([
+            ["Loan", money(wo.principalCents)],
+            ["Interest", money(wo.interestCents)],
+            wo.feeCents > 0 && ["Fees", money(wo.feeCents)],
+            ["Recovered since", money(wo.recoveredCents)],
+            [
+              loan.closureStatus === "DEBT_RELEASED"
+                ? "Released, no longer owed"
+                : "Still owed",
+              money(wo.remainingCents),
+              true,
+            ],
+          ]),
+          wo.recoveries.length > 0 &&
+            table(
+              "Money recovered",
+              [
+                ["Date", (r) => date(r.receivedDate)],
+                ["Amount", (r) => money(r.amountCents), "num"],
+              ],
+              wo.recoveries,
             ),
         ),
       sch && section("Repayment schedule", scheduleTable(sch)),
@@ -1204,6 +1493,42 @@ export const ownerViews = {
 
   async money() {
     const { accounts } = await get("/financial-accounts");
+    const rename = (a) =>
+      ask(
+        `Rename ${a.label}`,
+        ["Borrowers see this name when they report a payment."],
+        {
+          id: "account-rename",
+          fields: [
+            { name: "label", label: "Name", maxlength: 60, value: a.label },
+            {
+              name: "maskedIdentifier",
+              label: "Last digits",
+              optional: true,
+              maxlength: 24,
+              hint: "For example ****1234. Leave empty to keep it as it is.",
+            },
+          ],
+          submit: "Save",
+          onsubmit: (v, key) => post(`/financial-accounts/${a.id}`, v, key),
+        },
+        "Saved",
+      );
+    const shut = (a) =>
+      ask(
+        `Close ${a.label}`,
+        [
+          "Only works when its balance is zero and every bank statement for it is finished. A closed account cannot be opened again. Its history stays.",
+        ],
+        {
+          id: "account-close",
+          fields: [REASON()],
+          submit: "Close account",
+          onsubmit: (v, key) =>
+            post(`/financial-accounts/${a.id}/close`, v, key),
+        },
+        "Account closed",
+      );
     return [
       title("Money"),
       moneyNav("money"),
@@ -1223,6 +1548,17 @@ export const ownerViews = {
               "num",
             ],
             ["Status", (a) => status(a.status)],
+            [
+              "",
+              (a) =>
+                a.status === "ACTIVE"
+                  ? [
+                      opener("Rename", () => rename(a), "plain small"),
+                      " ",
+                      opener("Close", () => shut(a), "plain small"),
+                    ]
+                  : "–",
+            ],
           ],
           accounts,
           "Add the bank or wallet accounts you use.",
@@ -1245,7 +1581,6 @@ export const ownerViews = {
               options: [
                 ["BANK", "Bank"],
                 ["MOBILE", "Mobile wallet"],
-                ["CASH", "Cash"],
               ],
             },
             {
@@ -1263,14 +1598,6 @@ export const ownerViews = {
             reload();
           },
         }),
-      ),
-      note(
-        "wait",
-        h(
-          "p",
-          {},
-          "Matching against bank statements works in the system but does not have a screen yet.",
-        ),
       ),
     ];
   },
@@ -1550,7 +1877,7 @@ export const ownerViews = {
           table(
             "Years",
             [
-              ["Year", (y) => String(y.year)],
+              ["Year", (y) => link(`year-${y.year}`, String(y.year))],
               [
                 "Status",
                 (y) => (y.closed ? `Closed ${stamp(y.closedAt)}` : "Open"),
@@ -1566,7 +1893,7 @@ export const ownerViews = {
           h(
             "p",
             { class: "hint" },
-            "Closing a year is final and has no screen yet. Have an accountant agree the figures first.",
+            "Open a year to see its result and close it once every month is locked.",
           ),
         ),
     ];
@@ -1613,5 +1940,3 @@ export const ownerViews = {
     ];
   },
 };
-
-void newKey;

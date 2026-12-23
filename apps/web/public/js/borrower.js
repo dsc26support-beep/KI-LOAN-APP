@@ -456,7 +456,11 @@ export const borrowerViews = {
           table(
             "Earlier applications",
             [
-              ["Date", (a) => date(a.createdAt.slice(0, 10))],
+              [
+                "Date",
+                (a) =>
+                  link(`application-${a.id}`, date(a.createdAt.slice(0, 10))),
+              ],
               ["Amount", (a) => money(a.requestedCents), "num"],
               ["Status", (a) => status(a.status)],
             ],
@@ -599,6 +603,12 @@ export const borrowerViews = {
           "p",
           {},
           "The lender has your application. There is nothing more to do for now.",
+        ),
+      a.status === "REJECTED" &&
+        h(
+          "p",
+          {},
+          "The lender decided not to offer a loan this time. You can ask them why, and you can apply again.",
         ),
       h(
         "div",

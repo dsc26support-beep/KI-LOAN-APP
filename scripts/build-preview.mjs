@@ -50,6 +50,7 @@ async function record(who, signIn) {
   await page.waitForSelector("h1");
   await signIn(page);
   await page.waitForSelector("body:not([data-role=none])");
+  await page.waitForLoadState("networkidle"); // let earlier answers finish before the reload
   on = true;
   await page.reload();
   const todo = ["home", "account", "accounts", "apply", "pay"];

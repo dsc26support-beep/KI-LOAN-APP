@@ -20,6 +20,10 @@ import {
 import type { Db } from "../apps/api/src/db";
 import type { Keyring } from "../apps/api/src/encryption";
 import { createFinancialAccount } from "../apps/api/src/accounting/accounts";
+import {
+  autoMatchStatement,
+  importBankStatement,
+} from "../apps/api/src/accounting/bank";
 import { recordBusinessEntry } from "../apps/api/src/accounting/business";
 import { createDraftApplication } from "../apps/api/src/lending/applications";
 import { requestClaimCorrection } from "../apps/api/src/lending/claims";
@@ -184,6 +188,11 @@ export async function seedDemo(i: {
   await defineFee(owner(), {
     productVersionId: "demo-pv",
     feeType: "LATE_PAYMENT",
+    amountCents: 1_000,
+  });
+  await defineFee(owner(), {
+    productVersionId: "demo-pv",
+    feeType: "ADMIN",
     amountCents: 1_000,
   });
 
@@ -441,6 +450,35 @@ export async function seedDemo(i: {
       description: what,
     });
   }
+
+  /* ---- a wallet statement: everything matches except a charge that is not in the books yet */
+  const lines = (
+    [
+      [80, 100_000, "Transfer in"],
+      [60, -4_500, "Telecom"],
+      [31, -4_500, "Telecom"],
+      [30, 20_000, "Received"],
+      [19, 37_500, "Received"],
+      [12, -2_300, "Shop"],
+      [11, -150, "Wallet charge"],
+    ] as const
+  ).map(([ago, amountCents, description]) => ({
+    date: at(ago),
+    amountCents,
+    description,
+  }));
+  const start = at(80);
+  const end = at(10);
+  at(1);
+  const { outcome: st } = await importBankStatement(owner(), {
+    accountId: wallet,
+    periodStart: start,
+    periodEnd: end,
+    openingCents: 0,
+    closingCents: lines.reduce((s, l) => s + l.amountCents, 0),
+    lines,
+  });
+  await autoMatchStatement(owner(), { statementId: st.statementId });
   return {
     owner: {
       email,

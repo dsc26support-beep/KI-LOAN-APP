@@ -3,7 +3,7 @@ node_modules
 .env
 *.sqlite
 dist
-.demo
+.demo*
 *.log
 .wrangler
 .hosted

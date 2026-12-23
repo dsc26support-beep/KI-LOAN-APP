@@ -1,0 +1,372 @@
+/*
+ * Browser walk through the lender's less common work, against its own fresh local demo (npm run demo, then npm run e2e:lender):
+ * holidays, declining, fees, refunds, default to debt release, accounts, bank statements and year end. Fake data only.
+ */
+import { join } from "node:path";
+import {
+  borrower,
+  check,
+  finish,
+  inspect,
+  main,
+  open,
+  owner,
+  png,
+  sendAndWait,
+  settle,
+  shots,
+  visit,
+} from "./kit.mjs";
+
+const o = await open(1280);
+await owner(o);
+o.setDefaultTimeout(8000);
+process.on("uncaughtException", async (e) => {
+  console.log(String(e.stack).slice(0, 600));
+  console.log(await o.locator("dialog, #main").allInnerTexts());
+  process.exit(1);
+});
+
+const seen = (re) =>
+  o.waitForFunction(
+    ([s, f]) =>
+      new RegExp(s, f).test(document.querySelector("#main").innerText),
+    [re.source, re.flags],
+  );
+/** Presses a loan action, opening "More actions" when it is in there. */
+async function act(text) {
+  const b = o.locator("#main button", { hasText: new RegExp(`^${text}$`) });
+  if (!(await b.first().isVisible()))
+    await o.click("summary:text('More actions')");
+  await b.first().click();
+}
+/** Fills a dialog, looks at it, sends it and waits until it has closed. */
+async function dialog(id, values = {}, { fails } = {}) {
+  await o.waitForSelector(`#${id}`);
+  for (const [k, v] of Object.entries(values)) {
+    const f = o.locator(`#${id}-${k}`);
+    if (v === true) await f.check();
+    else if (v === png) await f.setInputFiles(png);
+    else if ((await f.evaluate((e) => e.tagName)) === "SELECT")
+      await f.selectOption(v);
+    else await f.fill(v);
+  }
+  if (!fails) await inspect(o, `lx-${id}`);
+  await sendAndWait(o, id);
+  if (fails)
+    return check(
+      fails.test(await o.locator(`#${id}`).innerText()),
+      `${id}: ${fails}`,
+    );
+  await o.waitForSelector(`#${id}`, { state: "detached" });
+  await settle(o);
+}
+const openLoan = async (name) => {
+  await visit(o, "loans", "lx-loans");
+  await o.click(`#main tr:has-text("${name}") a[href^="#loan-"]`);
+  await settle(o);
+};
+const why = "Demo reason written in full";
+
+/* ---------------------------------------------------- holidays */
+await visit(o, "holidays", "lx-holidays");
+await o.fill("#holiday-date", "2027-01-01");
+await o.fill("#holiday-name", "Sample holiday");
+await sendAndWait(o, "holiday");
+await o.click("dialog button:text('Add it')");
+await seen(/1 Jan 2027/);
+check(true, "holiday listed");
+
+/* ---------------------------------------------------- declining */
+await visit(o, "applications", "lx-applications");
+await o.click('#main tr:has-text("Rui") a[href^="#application-"]');
+await settle(o);
+await inspect(o, "lx-application");
+await o.click("button:text-is('Decline application')");
+await dialog("decline", { reason: "short" }, { fails: /at least 10/ });
+await dialog("decline", { reason: "Repayments are too high for now" });
+await seen(/Not accepted/);
+check(
+  !(await o.locator("#approve").count()),
+  "a declined application cannot be approved",
+);
+const rui = await open();
+await borrower(rui, 4);
+check(
+  /Apply for a loan/.test(await main(rui)),
+  "a declined borrower can apply again",
+);
+await rui.click('a[href^="#application-"]');
+await settle(rui);
+await inspect(rui, "lx-b-declined");
+check(
+  /decided not to offer/.test(await main(rui)),
+  "the borrower sees the outcome",
+);
+check(
+  !/too high/.test(await main(rui)),
+  "the borrower does not see the private reason",
+);
+check(
+  !rui.problems.length,
+  "declined borrower: no errors",
+  rui.problems.join(),
+);
+
+/* ---------------------------------------------------- holding and paying back an overpayment */
+await openLoan("Tebora");
+await act("Record a payment");
+await dialog("payment", {
+  amountCents: "1500",
+  accountId: { label: "Demo bank account" },
+  provider: "Demo bank",
+  reference: `LX-OVER-${Date.now()}`,
+  method: "BANK_STATEMENT",
+});
+await seen(/Held for borrower/);
+await act("Pay back money held");
+await dialog("refund", {
+  accountId: { label: "Demo bank account" },
+  provider: "Demo bank",
+  reference: `LX-BACK-${Date.now()}`,
+  evidence: png,
+});
+check(!/Held for borrower/.test(await main(o)), "refund clears the money held");
+await act("Remove the schedule");
+await dialog("unschedule", { reason: why });
+check(!/Repayment schedule/.test(await main(o)), "schedule removed");
+
+/* ---------------------------------------------------- fees, default, write-off, recovery, release */
+await openLoan("Ioane");
+await act("Charge a fee");
+await dialog("fee", { reason: why });
+await seen(/Fees\s+\$10\.00/);
+await act("Cancel unpaid fees");
+await dialog("waive", { amountCents: "4", reason: why });
+await seen(/Fees\s+\$6\.00/);
+check(true, "fee charged and partly cancelled");
+await act("Declare a default");
+await dialog(
+  "default",
+  { basis: "OWNER_DETERMINATION", reason: "not long enough" },
+  { fails: /at least 20/ },
+);
+await dialog("default", { basis: "OVERDUE_INSTALMENT", reason: why });
+await seen(/Default declared/);
+await inspect(o, "lx-loan-default");
+await act("Withdraw the default");
+await dialog("undefault", { reason: why });
+check(
+  await o.locator("button:text-is('Declare a default')").count(),
+  "default withdrawn",
+);
+await act("Declare a default");
+await dialog("default", { basis: "OVERDUE_INSTALMENT", reason: why });
+await act("Start recovery");
+await dialog("recovery", { reason: why });
+await seen(/In recovery/);
+await act("Write off");
+await dialog(
+  "writeoff",
+  { reason: why, sure: true },
+  { fails: /payment claim is still unresolved/ },
+);
+await o.click("dialog button:text('Cancel')");
+// the borrower never answered the correction request, so close it
+await visit(o, "claims", "lx-claims");
+await o.click("tr:has-text('Ioane') button:text('Reject')");
+await dialog("reject", { reason: "No answer to the correction request" });
+await openLoan("Ioane");
+await act("Write off");
+const warning = await o.locator("dialog").innerText();
+const promised = warning.match(/(\$[\d.,]+) becomes a loss/)[1];
+check(/of interest has built up/.test(warning), "unrecorded interest is named");
+await dialog("writeoff", { reason: why, sure: true });
+await seen(/Still owed/);
+check(
+  (await main(o)).match(/Still owed\s+(\S+)/)[1] === promised,
+  "the amount written off is the amount the lender agreed to",
+  promised,
+);
+await inspect(o, "lx-loan-writtenoff");
+await act("Record money recovered");
+await dialog("recovered", {
+  amountCents: "50",
+  accountId: { label: "Demo bank account" },
+  provider: "Demo bank",
+  reference: `LX-REC-${Date.now()}`,
+  evidence: png,
+});
+await seen(/Recovered since\s+\$50\.00/);
+check(true, "recovery recorded");
+await act("Release the debt");
+await dialog("release", { reason: why, sure: true });
+await seen(/Released, no longer owed/);
+await inspect(o, "lx-loan-released");
+check(
+  !(await o.locator("button:text('Release the debt')").count()),
+  "release is final",
+);
+
+/* ---------------------------------------------------- accounts */
+await visit(o, "money", "lx-money");
+await o.click("summary:text('Add an account')");
+await o.fill("#account-new-label", "Spare wallet");
+await o.selectOption("#account-new-accountType", "MOBILE");
+await sendAndWait(o, "account-new");
+await seen(/Spare wallet/);
+await o.click("tr:has-text('Spare wallet') button:text('Rename')");
+await dialog("account-rename", { label: "Old wallet" });
+await seen(/Old wallet/);
+await o.click("tr:has-text('Demo bank') button:text('Close')");
+await dialog("account-close", { reason: why }, { fails: /zero|balance/i });
+await o.click("dialog button:text('Cancel')");
+await o.click("tr:has-text('Old wallet') button:text('Close')");
+await dialog("account-close", { reason: why });
+check(
+  /Closed/.test(await o.locator("tr:has-text('Old wallet')").innerText()),
+  "account renamed and closed",
+);
+
+/* ---------------------------------------------------- bank statements */
+await visit(o, "statements", "lx-statements");
+await o.click('#main a[href^="#statement-"]');
+await settle(o);
+await inspect(o, "lx-statement");
+check(
+  /1 of 7 lines/.test(await main(o)),
+  "the sample statement has one line to match",
+);
+await o.click("button:text-is('Match')");
+await dialog("book", { kind: "EXPENSE" });
+await seen(/Every line is matched/);
+await o.click("text=Mark as finished");
+await seen(/Finished/);
+await inspect(o, "lx-statement-finished");
+const dl = o.waitForEvent("download");
+await o.click("text=Download CSV");
+check(
+  (await dl).suggestedFilename() === "bank-statement.csv",
+  "statement downloads",
+);
+await o.click("text=Open it again");
+await dialog("reopen", { reason: why });
+await o.click("tr:has-text('Shop') button:text('Undo match')");
+await dialog("unmatch", { reason: why });
+await o.click("button:text-is('Match')");
+await o.click("text=It is already in my books");
+await dialog("match");
+await seen(/Every line is matched/);
+await o.click("text=Mark as finished");
+await seen(/Finished/);
+check(true, "undo, match by hand and finish again");
+
+await visit(o, "statements", "lx-statements");
+await o.click("summary:text('Add a statement')");
+await o.selectOption("#import-accountId", { label: "Demo mobile wallet" });
+await o.waitForFunction(
+  () => document.querySelector("#import-openingCents").value,
+);
+const [start, opening] = await o.evaluate(() =>
+  ["periodStart", "openingCents"].map(
+    (k) => document.querySelector(`#import-${k}`).value,
+  ),
+);
+check(
+  opening === "1460.50",
+  "the next statement starts at the last balance",
+  opening,
+);
+const day = (ago) =>
+  new Date(Date.now() + 432e5 - ago * 864e5).toISOString().slice(0, 10);
+check(start === day(9), "and on the next day", start);
+await o.fill("#import-periodEnd", day(0));
+await o.fill(
+  "#import-lines",
+  `${day(5)}, Received, 350.00\n${day(0)}, Wallet charge, -1,50`,
+);
+await o.fill("#import-closingCents", "1809.50");
+await sendAndWait(o, "import");
+check(
+  /Line 2/.test(await o.locator("#import-lines-e").innerText()),
+  "an unclear line is named",
+);
+await o.fill(
+  "#import-lines",
+  `${day(5)}, Received, 350.00\n${day(0)}, Wallet charge, -1.50`,
+);
+await sendAndWait(o, "import");
+check(
+  /\$1,809\.00/.test(await o.locator("#import-closingCents-e").innerText()),
+  "a wrong total is explained",
+);
+await inspect(o, "lx-import");
+await o.fill("#import-closingCents", "1809.00");
+await sendAndWait(o, "import");
+await o.waitForSelector("dialog button:text-is('Import')");
+if (shots) await o.screenshot({ path: join(shots, "lx-import-confirm.png") });
+await o.click("dialog button:text-is('Import')");
+await o.waitForFunction(() => location.hash.startsWith("#statement-"));
+await settle(o);
+await o.click("text=Match automatically");
+await seen(/1 of 2 lines/);
+check(true, "import and automatic matching");
+await inspect(o, "lx-statement-new");
+const statement = await o.evaluate(() => location.hash.slice(1));
+
+/* ---------------------------------------------------- year end */
+await visit(o, "months", "lx-months");
+await o.click('#main a[href^="#year-"]');
+await settle(o);
+await inspect(o, "lx-year");
+const year = await o.evaluate(() => location.hash.slice(6));
+check(
+  /Not ready to close yet/.test(await main(o)),
+  "an unfinished year cannot be closed",
+);
+check(!(await o.locator("#year-close").count()), "and offers no button");
+// this year is not over, so show the ready screen from an altered answer and catch the request instead of sending it
+let closed = null;
+await o.route(`**/api/v1/year-end/${year}`, async (r) => {
+  const res = await r.fetch();
+  const j = await res.json();
+  j.data.checks = {
+    yearFinished: true,
+    earlierYearsNotClosed: [],
+    monthsNotLocked: [],
+    trialBalanced: true,
+    canClose: true,
+  };
+  await r.fulfill({ response: res, json: j });
+});
+await o.route(`**/api/v1/year-end/${year}/close`, async (r) => {
+  closed = r.request().method();
+  await r.fulfill({ json: { data: {}, meta: {} } });
+});
+await visit(o, "months", "lx-months");
+await visit(o, `year-${year}`, "lx-year-ready");
+await sendAndWait(o, "year-close");
+check(closed === null, "a year cannot be closed without the tick");
+await o.check("#year-close-agreed");
+await sendAndWait(o, "year-close");
+check(closed === "POST", "closing sends the request");
+await o.unrouteAll();
+
+/* ---------------------------------------------------- the same screens on a phone */
+await o.setViewportSize({ width: 360, height: 740 });
+for (const s of [
+  "holidays",
+  "statements",
+  statement,
+  `year-${year}`,
+  "money",
+  "months",
+])
+  await visit(o, s, `lx-${s.replace(/-.*/, "")}`);
+await openLoan("Ioane");
+await inspect(o, "lx-loan-released");
+check(!o.problems.length, "lender: no script errors", o.problems.join());
+await visit(o, "home", "lx-home");
+check(/books balance/.test(await main(o)), "books balance after everything");
+
+await finish();
