@@ -161,6 +161,13 @@ button, .button { display: inline-flex; align-items: center; justify-content: ce
 .plain { color: var(--act); background: none; }
 .small { min-height: 44px; padding: 6px 12px; }
 button:disabled { opacity: 0.6; cursor: progress; }
+.parts fieldset { display: grid; grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr)); gap: 8px 16px; margin: 0; padding: 0 0 14px; border: 0; }
+.parts fieldset + fieldset { border-top: 1px solid var(--line); padding-top: 14px; }
+.parts legend { float: left; grid-column: 1 / -1; padding: 0; font-weight: 700; }
+.parts .money { max-width: none; }
+.parts .day { grid-column: 1 / -1; margin: 0; }
+.parts fieldset > button { justify-self: start; }
+.sum { position: sticky; bottom: -22px; margin: 0; padding: 12px 0; background: var(--bg); font-weight: 700; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0 0 1.75rem; border-bottom: 1px solid var(--line); }
 .tabs a { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; border-bottom: 4px solid transparent; }
 .tabs a[aria-current] { color: var(--ink); font-weight: 700; border-color: var(--coral); }

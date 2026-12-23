@@ -21,6 +21,7 @@ import {
   opener,
   uploader,
 } from "./kit.js";
+import { changeDialog, evenDialog } from "./schedule.js";
 import { sessionsPanel } from "./sessions.js";
 import {
   accountOptions,
@@ -411,43 +412,17 @@ function loanActions(loan, act, sch, accounts, q, fees) {
           ),
         pending.length ? "plain" : null,
       ),
-      opener(sch ? "Replace the schedule" : "Set a repayment schedule", () =>
-        ask(
-          "Set a repayment schedule",
-          [
-            "Splits the principal owing now into equal parts, one each fortnight. Weekends and holidays you have entered are moved to a working day.",
-          ],
-          {
-            id: "schedule",
-            fields: [
-              {
-                name: "count",
-                label: "Number of repayments",
-                type: "number",
-                min: 1,
-                max: 60,
-                value: "4",
-              },
-              {
-                name: "firstNominalDate",
-                label: "First repayment",
-                type: "date",
-                min: today(),
-                optional: true,
-                hint: "Leave empty for 14 days after the first transfer",
-              },
-            ],
-            submit: "Save schedule",
-            onsubmit: (v, key) =>
-              post(
-                `/loans/${id}/schedule`,
-                { kind: "EQUAL_PRINCIPAL", ...v, count: Number(v.count) },
-                key,
-              ),
-          },
-          "Schedule saved",
+      sch &&
+        loan.balances.principalCents > 0 &&
+        actionButton(
+          "Change dates or amounts",
+          () => changeDialog(loan, sch),
+          "plain",
         ),
-      ),
+      loan.balances.principalCents > 0 &&
+        opener(sch ? "Replace the schedule" : "Set a repayment schedule", () =>
+          evenDialog(loan),
+        ),
       sch &&
         opener("Remove the schedule", () =>
           ask(

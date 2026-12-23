@@ -4,6 +4,7 @@ import {
   buildDueDates,
   compareDates,
   equalPrincipalSchedule,
+  formatAud,
   firstNominalDate,
   instalmentStatus,
   toDayNumber,
@@ -25,6 +26,8 @@ import {
 } from "./commands";
 import { planFeeCharge } from "./fees";
 import { loadLedgerState, loadLoan } from "./load";
+
+const MAX_DAYS = 3650;
 
 const validDate = (d: unknown): d is IsoDate => {
   if (typeof d !== "string") return false;
@@ -198,6 +201,13 @@ export async function createSchedule(c: Ctx, i: CreateScheduleInput) {
         }));
         if (planned.some((p) => !validDate(p.dueDate)))
           throw new AppError(422, "VALIDATION", "Invalid due date in schedule");
+        const sum = planned.reduce((a, p) => a + p.principalCents, 0);
+        if (Number.isSafeInteger(sum) && sum !== principal)
+          throw new AppError(
+            422,
+            "SCHEDULE_TOTAL",
+            `The repayments add up to ${formatAud(sum)}, but ${formatAud(principal)} of the loan is owing now. They must match exactly.`,
+          );
         const errors = validateCustomSchedule(principal, planned);
         if (errors.length)
           throw new AppError(422, "VALIDATION", "Invalid schedule", {
@@ -217,6 +227,16 @@ export async function createSchedule(c: Ctx, i: CreateScheduleInput) {
           422,
           "DATE_IN_PAST",
           "The first due date has already passed; choose a later start so lateness is not created retroactively",
+        );
+
+      // a mistyped year must not quietly put a repayment out of reach
+      if (
+        compareDates(rows.at(-1)!.due, addDays(tarawaDate(c.now), MAX_DAYS)) > 0
+      )
+        throw new AppError(
+          422,
+          "DATE_TOO_FAR",
+          "A repayment date is more than 10 years away; check the year",
         );
 
       const prev = await c.db.first<{ v: number | null }>(
@@ -247,17 +267,21 @@ export async function createSchedule(c: Ctx, i: CreateScheduleInput) {
           c.actor.userId,
           c.now,
         ),
-        ...rows.map((r) =>
-          stmt(
-            "INSERT INTO instalments(id,schedule_id,sequence,nominal_date,due_date,grace_end,principal_cents,collides_with_previous) VALUES (?,?,?,?,?,?,?,?)",
-            `INS-${randomToken(8)}`,
-            scheduleId,
-            r.sequence,
-            r.nominal,
-            r.due,
-            r.graceEnd,
-            r.principal,
-            r.collides ? 1 : 0,
+        // one statement for all rows: D1 limits how many queries one request may make
+        stmt(
+          `INSERT INTO instalments(id,schedule_id,sequence,nominal_date,due_date,grace_end,principal_cents,collides_with_previous)
+             SELECT json_extract(value,'$[0]'), ?, json_extract(value,'$[1]'), json_extract(value,'$[2]'), json_extract(value,'$[3]'), json_extract(value,'$[4]'), json_extract(value,'$[5]'), json_extract(value,'$[6]') FROM json_each(?)`,
+          scheduleId,
+          JSON.stringify(
+            rows.map((r) => [
+              `INS-${randomToken(8)}`,
+              r.sequence,
+              r.nominal,
+              r.due,
+              r.graceEnd,
+              r.principal,
+              r.collides ? 1 : 0,
+            ]),
           ),
         ),
         ...versionGuardedUpdate(
