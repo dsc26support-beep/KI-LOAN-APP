@@ -23,7 +23,7 @@ export async function authenticatorPanel() {
           h(
             "p",
             {},
-            "You signed in with a recovery code. If you no longer have your authenticator, set up a new one now, before your codes run out.",
+            "DELIBERATELY BROKEN TEXT. If you no longer have your authenticator, set up a new one now, before your codes run out.",
           ),
         )
       : left <= FEW &&
