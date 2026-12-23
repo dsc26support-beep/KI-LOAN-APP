@@ -1,7 +1,17 @@
 import { ApiError, get, hooks, post, session, whoAmI } from "./api.js";
 import { authViews } from "./auth.js";
 import { purgeDrafts } from "./drafts.js";
-import { dialog, errorText, form, h, link, note, stamp, title } from "./ui.js";
+import {
+  dialog,
+  errorText,
+  form,
+  h,
+  link,
+  more,
+  note,
+  stamp,
+  title,
+} from "./ui.js";
 
 /*
  * Shell and router. A screen is `async (id) => nodes`; its address is #name or #name-id. Owner and borrower code is loaded only
@@ -202,6 +212,7 @@ async function signOut() {
   }
   session.role = session.userId = session.csrf = null;
   session.identifier = "";
+  session.recovered = false;
   views = authViews;
   history.replaceState(null, "", "#signin");
   render();
@@ -218,6 +229,29 @@ hooks.signedOut = () => {
 hooks.stepUp = () =>
   new Promise((resolve) => {
     let ok = false;
+    const again = async (v) => {
+      const r = await post("/auth/owner/login", v);
+      session.csrf = r.csrfToken;
+      session.identifier = v.identifier;
+      if (v.recoveryCode) session.recovered = true;
+      ok = true;
+      d.close();
+    };
+    const who = () => [
+      {
+        name: "identifier",
+        label: "Email",
+        type: "email",
+        autocomplete: "username",
+        value: session.identifier,
+      },
+      {
+        name: "password",
+        label: "Password",
+        type: "password",
+        autocomplete: "current-password",
+      },
+    ];
     const d = dialog(
       "Confirm it is you",
       h(
@@ -231,19 +265,7 @@ hooks.stepUp = () =>
         form({
           id: "stepup",
           fields: [
-            {
-              name: "identifier",
-              label: "Email",
-              type: "email",
-              autocomplete: "username",
-              value: session.identifier,
-            },
-            {
-              name: "password",
-              label: "Password",
-              type: "password",
-              autocomplete: "current-password",
-            },
+            ...who(),
             {
               name: "totp",
               label: "Authenticator code",
@@ -259,14 +281,29 @@ hooks.stepUp = () =>
             { type: "button", class: "plain", onclick: () => d.close() },
             "Cancel",
           ),
-          onsubmit: async (v) => {
-            const r = await post("/auth/owner/login", v);
-            session.csrf = r.csrfToken;
-            session.identifier = v.identifier;
-            ok = true;
-            d.close();
-          },
+          onsubmit: again,
         }),
+        more(
+          "I cannot use my authenticator",
+          h(
+            "p",
+            {},
+            "Use a recovery code instead. Each code works once. Then set up a new authenticator under Security.",
+          ),
+          form({
+            id: "stepup-recovery",
+            fields: [
+              ...who(),
+              {
+                name: "recoveryCode",
+                label: "Recovery code",
+                autocomplete: "off",
+              },
+            ],
+            submit: "Confirm with a recovery code",
+            onsubmit: again,
+          }),
+        ),
       ),
       { onclose: () => resolve(ok) },
     );

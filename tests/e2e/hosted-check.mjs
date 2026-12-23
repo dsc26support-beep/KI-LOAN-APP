@@ -90,7 +90,7 @@ for (const s of [
   "accounts",
   "statements",
   "holidays",
-  "year/2026",
+  "year-2026",
   "security",
   "home",
 ]) {

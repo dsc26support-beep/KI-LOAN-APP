@@ -1,5 +1,5 @@
 import { post, session } from "./api.js";
-import { signedIn } from "./app.js";
+import { go, signedIn } from "./app.js";
 import { form, h, link, more, note, title } from "./ui.js";
 
 const PHONE = {
@@ -147,7 +147,9 @@ export const authViews = {
         onsubmit: async (v) => {
           await post("/auth/owner/login", v);
           session.identifier = v.identifier;
+          session.recovered = true;
           await signedIn();
+          go("security");
         },
       }),
     ),

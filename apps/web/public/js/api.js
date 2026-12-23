@@ -14,6 +14,8 @@ export const session = {
   csrf: null,
   /** kept in memory only, to pre-fill the owner's re-verification dialog */
   identifier: "",
+  /** the owner signed in with a recovery code, so may have lost the authenticator */
+  recovered: false,
   serverTime: null,
   lastSync: null,
 };

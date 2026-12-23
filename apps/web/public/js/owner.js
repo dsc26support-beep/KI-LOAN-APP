@@ -1,5 +1,6 @@
 import { download, get, post, today } from "./api.js";
 import { go, reload } from "./app.js";
+import { authenticatorPanel } from "./authenticator.js";
 import { bookViews } from "./books.js";
 import {
   loanWords,
@@ -1902,6 +1903,7 @@ export const ownerViews = {
   async security() {
     return [
       title("Security"),
+      await authenticatorPanel(),
       await sessionsPanel(),
       section(
         "Audit record",

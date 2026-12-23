@@ -5,7 +5,7 @@ D1). **A remote Cloudflare D1 backend is NOT built**: it needs the owner's appro
 Cloudflare API runs a batch atomically (the owner guards depend on that). Nothing here has been run against production or any real account.
 
 ## Rules
-- There is **no HTTP route** for bootstrap, enrolment or recovery. The router is deny-by-default; tests assert 404 for the obvious paths.
+- There is **no HTTP route** for bootstrap, first enrolment or recovery without a recovery code. The router is deny-by-default; tests assert 404 for the obvious paths.
 - Exactly one OWNER. Once MFA is enabled, bootstrap refuses permanently (`OWNER_EXISTS`). An owner row that this flow did not
   create is never replaced.
 - An owner without enabled MFA can never obtain a session (`ownerLogin`), so a half-finished bootstrap grants nothing.
@@ -43,6 +43,10 @@ Safety rules the CLI enforces (all tested):
 5. Sign in through the normal owner login with the next code (the enrolment code is rejected as a replay; wait for the next 30-second step).
 6. Check with `owner-status`.
 
+## Lost or new phone, with a recovery code left
+Done in the app, no operator needed: lender sign-in, "I cannot use my authenticator", then Security, "Set up a new authenticator".
+It asks for the password and a code from the new authenticator, then gives 10 new recovery codes. See `apps/api/src/authenticator.ts`.
+
 ## Recovery (lost authenticator AND recovery codes, or forgotten password)
 `recover-owner` (library: `recoverOwner` in `apps/api/src/ownerRecovery.ts`). Offline only: never SMS or email.
 1. In one atomic step it sets the new password (same rules), unlocks the account, revokes every session, deletes the old authenticator and all
@@ -62,7 +66,7 @@ A daily `scheduled` handler (`apps/api/src/maintenance.ts`) prunes dead rows onl
 The cron line in `wrangler.jsonc` is a placeholder (not created on Cloudflare; needs owner approval).
 
 ## Known limits
-- No expiry on a pending bootstrap; no "regenerate recovery codes" or "re-enrol authenticator" for an enabled owner yet (needs a step-up route).
+- No expiry on a pending bootstrap. New recovery codes come only with setting up the authenticator again.
 - Single owner only. Staff or a second owner would need a separate, owner-approved design.
 - `migrate` is a local-file convenience (it records applied files in `operator_migrations`); it is not the D1 migration mechanism.
 - The hidden-prompt code path (raw terminal mode) is only exercised manually-by-design: tests inject the prompts and the piped-stdin path was run for real.
