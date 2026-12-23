@@ -1,0 +1,87 @@
+# Checks every pull request and every change to main. Uses fake data made up for each run and needs no passwords or keys.
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# a newer push to the same pull request replaces the run still going; runs on main always finish
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.sha }}
+  cancel-in-progress: true
+
+env:
+  WRANGLER_SEND_METRICS: "false"
+
+jobs:
+  code:
+    name: Code and automatic tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      # GitHub's own actions, fixed to exact versions so nobody can swap the code behind a version name
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - name: Cloudflare version still builds (nothing is deployed)
+        run: npx wrangler deploy --env staging --dry-run --outdir "$RUNNER_TEMP/build"
+
+  browser:
+    name: Browser (${{ matrix.name }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: everyday work
+            script: e2e
+          - name: less common work
+            script: e2e:lender
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # not a dependency of the app: only these walks need it
+      - run: npm install --no-save --no-audit --no-fund playwright@1.63.0
+      - run: npx playwright install --with-deps chromium
+      - name: Walk through the app
+        env:
+          SCRIPT: ${{ matrix.script }}
+          SHOTS: ${{ runner.temp }}/screens
+          STEP_UP: "1" # also waits five minutes to see an old sign-in being asked again
+        run: |
+          node --import tsx scripts/demo-server.ts > "$RUNNER_TEMP/demo.log" 2>&1 &
+          demo=$!
+          trap 'kill "$demo"' EXIT
+          if ! curl -s -o /dev/null --retry 60 --retry-delay 1 --retry-all-errors http://localhost:8787/; then
+            echo "The demo did not start:"
+            tail -40 "$RUNNER_TEMP/demo.log"
+            exit 1
+          fi
+          npm run "$SCRIPT"
+      - name: Keep the pictures if something failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: screens-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/screens
+          if-no-files-found: ignore
+          retention-days: 7
