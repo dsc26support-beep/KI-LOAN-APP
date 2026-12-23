@@ -13,7 +13,7 @@ Loan-management PWA for a small lender in South Tarawa. This round: run all chec
 ## state
 - done: PR 1, 2, 3 merged at the owner's OK
 - done: .github/workflows/tests.yml, 3 checks: code + tests + trial Cloudflare build; two browser walks
-- done: all 3 green on PR 3; PR 4 (closed, never merged) broke one screen text on purpose and was caught by 2 checks
+- done: all 3 green on PR 3 and on main after the merge; PR 4 (closed, never merged) broke one screen text on purpose and was caught by 2 checks
 - app code unchanged this round; hosted demo not redeployed, no need
 - unverified: real authenticator app on a real phone; any browser but Chromium
 
@@ -35,5 +35,5 @@ Loan-management PWA for a small lender in South Tarawa. This round: run all chec
 - `hosted:check` needs the gitignored .hosted/sign-in.json, lost with the container.
 
 ## open-questions
-- Which next step?
+- Asked, not answered: custom repayment schedules (my pick: fee amounts are still unverified) or product fees?
 - Accountant: unrecorded interest at write-off; calendar fiscal year; chart of accounts.
