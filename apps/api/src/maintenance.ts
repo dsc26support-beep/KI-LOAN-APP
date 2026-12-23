@@ -1,4 +1,5 @@
 import { recordAudit } from "./audit";
+import { pruneAuthenticatorReplacements } from "./authenticator";
 import { randomToken } from "./crypto";
 import type { Db } from "./db";
 import { prunePasswordResets } from "./passwordReset";
@@ -10,6 +11,7 @@ import { pruneRegistrations } from "./registration";
  * Scheduled housekeeping (Cloudflare cron trigger -> `scheduled` in index.ts). It only ever deletes rows that can no longer
  * grant anything and hold no evidence:
  *   - expired pending registrations / password resets (the latter hold no personal data; the former are blanked once used)
+ *   - unfinished authenticator replacements that have expired (they hold an unused, encrypted secret)
  *   - old rate-limit windows
  *   - sign-in style OTP challenges that are expired or consumed, after a retention period
  *   - sessions that are revoked or past their absolute expiry, after a retention period
@@ -24,6 +26,7 @@ export interface MaintenanceResult {
   registrations: number;
   resetRequests: number;
   phoneChanges: number;
+  authenticatorReplacements: number;
   rateLimits: number;
   challenges: number;
   sessions: number;
@@ -69,6 +72,7 @@ export async function runMaintenance(
     registrations: await pruneRegistrations(d, nowIso),
     resetRequests: await prunePasswordResets(d, nowIso),
     phoneChanges: await prunePhoneChanges(d, nowIso),
+    authenticatorReplacements: await pruneAuthenticatorReplacements(d, nowIso),
     rateLimits: await pruneRateLimits(d.db, Date.parse(nowIso)),
     challenges: await pruneChallenges(d.db, nowIso),
     sessions: await pruneSessions(d.db, nowIso),

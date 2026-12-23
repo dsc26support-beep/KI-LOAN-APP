@@ -10,6 +10,7 @@ Status: implemented pieces only. This is not a complete threat model.
 | Borrower auth | `auth.ts`, `otp.ts` | password then SMS OTP; step-1 response identical for valid/invalid accounts; OTP 5 min TTL, 5 attempts, single use, bound to user+purpose(+agreement hash), only keyed hash stored; per-phone resend cooldown (60 s) and daily cap. |
 | SMS content | `SmsPort` | interface only accepts phone + code. No provider is wired: borrower login returns 503 instead of pretending. |
 | TOTP | `totp.ts` | RFC 6238 vectors pass; ±1 step window; replay rejected via atomic last-step update. |
+| Replacing the authenticator | `authenticator.ts` | needs a live owner session with a second factor proved in the last 5 minutes, the password, and a code from the new authenticator; the old one works until the switch; other sessions and old recovery codes end with it. |
 | Secrets at rest | `encryption.ts` | AES-256-GCM, random nonce, context-bound AAD, key-id rotation. TOTP secret is stored this way. Key custody/rotation procedure is not written yet. |
 | Sessions | `sessions.ts`, `http.ts` | random 256-bit token, HMAC-hashed at rest, `__Host-` HttpOnly Secure SameSite=Strict cookie, 30 min idle / 12 h absolute, server-side revoke, disabled users rejected. |
 | CSRF | `app.ts` | Origin must equal `APP_ORIGIN` on every write (fails closed if unset) **plus** per-session `x-csrf-token` on authenticated writes. |
@@ -20,7 +21,7 @@ Status: implemented pieces only. This is not a complete threat model.
 | Fail closed | `index.ts` | missing DB binding / pepper (<32 chars) / encryption key ⇒ all auth routes return 503. |
 
 ## Not implemented yet (do not assume present)
-A notice to the OLD number after a phone change (needs an SMS template port), owner authenticator re-enrolment/code regeneration for an enabled owner, secret-key custody and rotation runbook, a real, owner-chosen malware scanning service connected and tested (the HTTP adapter exists, but uploads stay PENDING until SCANNER_* settings point at a service; see traceability), CSP for the web app, dependency/secret scanning in CI, logging/telemetry redaction pipeline, any route that uses the email port, Turnstile/bot defence, IP allow-listing for owner. (Done since this list was written: password reset, owner bootstrap/recovery, SMS and email adapters, session list/revoke, phone change; see `docs/traceability.md`.)
+A notice to the OLD number after a phone change (needs an SMS template port), secret-key custody and rotation runbook, a real, owner-chosen malware scanning service connected and tested (the HTTP adapter exists, but uploads stay PENDING until SCANNER_* settings point at a service; see traceability), CSP for the web app, dependency/secret scanning in CI, logging/telemetry redaction pipeline, any route that uses the email port, Turnstile/bot defence, IP allow-listing for owner. (Done since this list was written: password reset, owner bootstrap/recovery, SMS and email adapters, session list/revoke, phone change; see `docs/traceability.md`.)
 
 ## Verified runtime facts (this repo, miniflare 4 / workerd, not Cloudflare production)
 Migrations apply (including triggers), the `changes()`-based version guard aborts the whole batch, concurrent same-row commands let exactly one win, `UPSERT…RETURNING` works through `.first()`, mid-batch failure rolls back.

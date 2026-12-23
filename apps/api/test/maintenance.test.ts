@@ -84,6 +84,7 @@ describe("scheduled maintenance", () => {
       registrations: 1,
       resetRequests: 1,
       phoneChanges: 0,
+      authenticatorReplacements: 0,
       rateLimits: 1,
       challenges: 2,
       sessions: 2,

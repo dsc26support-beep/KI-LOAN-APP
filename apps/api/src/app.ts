@@ -36,6 +36,11 @@ import {
   borrowerLoginVerify,
   ownerLogin,
 } from "./auth";
+import {
+  authenticatorConfirm,
+  authenticatorStart,
+  authenticatorStatus,
+} from "./authenticator";
 import { constantTimeEqual, randomToken } from "./crypto";
 import {
   CSRF_HEADER,
@@ -435,6 +440,45 @@ export function createApp(cfg: AppConfig) {
         { revoked: true, signedOut: own },
         requestId,
         own ? { "set-cookie": sessionCookie("", 0) } : undefined,
+      );
+    }
+    if (m === "GET" && path === "/auth/owner/authenticator") {
+      const a = await requireRole(req, "OWNER", false);
+      return respond(
+        200,
+        await authenticatorStatus(cfg.auth!, a.ctx.userId),
+        requestId,
+      );
+    }
+    if (m === "POST" && path === "/auth/owner/authenticator/start") {
+      const a = await requireRole(req, "OWNER", true);
+      requireStepUp(a);
+      const b = await readJson(req);
+      return respond(
+        200,
+        await authenticatorStart(cfg.auth!, {
+          userId: a.ctx.userId,
+          sessionId: a.ctx.sessionId,
+          password: str(b, "password", 1024),
+          ip,
+        }),
+        requestId,
+      );
+    }
+    if (m === "POST" && path === "/auth/owner/authenticator/confirm") {
+      // no second step-up: the request itself expires, and it is tied to the session that passed one
+      const a = await requireRole(req, "OWNER", true);
+      const b = await readJson(req);
+      return respond(
+        200,
+        await authenticatorConfirm(cfg.auth!, {
+          userId: a.ctx.userId,
+          sessionId: a.ctx.sessionId,
+          totp: str(b, "totp", 12),
+          ip,
+          requestId,
+        }),
+        requestId,
       );
     }
     if (m === "POST" && path === "/auth/phone/start") {

@@ -6,6 +6,7 @@ import { join } from "node:path";
 import {
   borrower,
   check,
+  creds,
   finish,
   inspect,
   main,
@@ -13,6 +14,7 @@ import {
   owner,
   png,
   sendAndWait,
+  totp,
   settle,
   shots,
   visit,
@@ -368,5 +370,116 @@ await inspect(o, "lx-loan-released");
 check(!o.problems.length, "lender: no script errors", o.problems.join());
 await visit(o, "home", "lx-home");
 check(/books balance/.test(await main(o)), "books balance after everything");
+
+/* ---------------------------------------------------- a lost authenticator, on a phone (last: it ends the sign-in used above) */
+const p = await open(360);
+await visit(p, "owner", "lx-owner-signin");
+await p.click("text=I cannot use my authenticator");
+await p.fill("#owner-recovery-identifier", creds.owner.email);
+await p.fill("#owner-recovery-password", creds.owner.password);
+await p.fill("#owner-recovery-recoveryCode", creds.owner.recoveryCodes[0]);
+await sendAndWait(p, "owner-recovery");
+await p.waitForSelector("text=You signed in with a recovery code");
+await settle(p);
+await inspect(p, "lx-security-recovered");
+check(/recovery codes\s+9/.test(await main(p)), "codes left are counted");
+
+// an older sign-in is asked again first, and a recovery code is enough for that too
+let asked = false;
+await p.route("**/authenticator/start", (r) => {
+  if (asked) return r.continue();
+  asked = true;
+  return r.fulfill({
+    status: 403,
+    json: { error: { code: "STEP_UP_REQUIRED", message: "" } },
+  });
+});
+await p.click("text=Set up a new authenticator");
+await p.fill("#authenticator-password", creds.owner.password);
+await sendAndWait(p, "authenticator");
+await p.waitForSelector("#stepup-totp");
+await p.click("dialog >> text=I cannot use my authenticator");
+await inspect(p, "lx-stepup-recovery");
+await p.fill("#stepup-recovery-password", creds.owner.password);
+await p.fill("#stepup-recovery-recoveryCode", creds.owner.recoveryCodes[1]);
+await sendAndWait(p, "stepup-recovery");
+await p.waitForSelector("#authenticator-code-totp");
+await inspect(p, "lx-authenticator-add");
+check(await p.locator("svg.qr").isVisible(), "a code to scan is shown");
+const newSecret = (await p.locator(".key").innerText()).replace(/\s/g, "");
+check(/^[A-Z2-7]{32}$/.test(newSecret), "the key can be typed instead");
+const { totpAt } = await import("../../apps/api/src/totp.ts");
+const newCode = () => totpAt(newSecret, Date.now() / 1000);
+await p.fill(
+  "#authenticator-code-totp",
+  (await newCode()) === "000000" ? "000001" : "000000",
+);
+await sendAndWait(p, "authenticator-code");
+await p.waitForSelector("text=That code is not right");
+await p.fill("#authenticator-code-totp", await newCode());
+await sendAndWait(p, "authenticator-code");
+await p.waitForSelector(".codes li");
+await inspect(p, "lx-authenticator-codes");
+const newCodes = await p.locator(".codes li").allInnerTexts();
+check(newCodes.length === 10, "ten new recovery codes");
+for (let i = 0; i < 3; i++) {
+  await p.keyboard.press("Escape");
+  await p.waitForTimeout(100);
+}
+await p.context().setOffline(true);
+await p.waitForTimeout(100);
+await p.context().setOffline(false);
+await p.waitForTimeout(500);
+check(
+  await p.locator(".codes").isVisible(),
+  "Escape and a dropped connection do not lose the codes",
+);
+await sendAndWait(p, "authenticator-codes");
+check(await p.locator(".codes").isVisible(), "the codes stay until ticked");
+const lines = await p
+  .locator(".codes li")
+  .evaluateAll((l) => l.map((e) => e.getClientRects().length + e.offsetHeight));
+check(Math.max(...lines) < 40, "each code is on one line", lines.join());
+await p.emulateMedia({ media: "print" });
+check(
+  (await p.locator(".codes").isVisible()) &&
+    !(await p.locator("#main").isVisible()),
+  "printing gives the codes and not the page behind them",
+);
+if (shots) await p.screenshot({ path: join(shots, "lx-print.png") });
+await p.emulateMedia({ media: "screen" });
+await p.check("#authenticator-codes-saved");
+await sendAndWait(p, "authenticator-codes");
+await p.waitForSelector("dialog", { state: "detached" });
+await settle(p);
+await inspect(p, "lx-security-done");
+const done = await main(p);
+check(
+  /recovery codes\s+10/.test(done) && !/You signed in with/.test(done),
+  "the new state is shown",
+);
+
+// the other device is out; only the new authenticator signs in
+await o.evaluate(() => (location.hash = "loans"));
+await o.waitForSelector("body[data-role=none]");
+check(true, "the other device was signed out");
+await p.click("text=Sign out");
+await p.waitForSelector("body[data-role=none]");
+await visit(p, "owner", "lx-owner-again");
+const tryCode = async (code) => {
+  await p.fill("#owner-identifier", creds.owner.email);
+  await p.fill("#owner-password", creds.owner.password);
+  await p.fill("#owner-totp", code);
+  await sendAndWait(p, "owner");
+};
+await tryCode(await totp());
+await p.waitForSelector("text=Invalid credentials");
+check(true, "the old authenticator no longer signs in");
+const used = Math.floor(Date.now() / 30000);
+while (Math.floor(Date.now() / 30000) <= used) await p.waitForTimeout(500);
+await tryCode(await newCode());
+await p.waitForSelector("body[data-role=OWNER]");
+check(true, "the new authenticator signs in");
+check(!p.problems.length, "phone: no script errors", p.problems.join());
 
 await finish();

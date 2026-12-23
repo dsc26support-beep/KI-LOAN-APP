@@ -8,6 +8,7 @@ import { AppError } from "./util";
 
 /*
  * Owner account recovery: the OFFLINE procedure for "lost the authenticator AND the recovery codes" (or forgot the password).
+ * With a recovery code left, the owner replaces the authenticator inside the app instead (authenticator.ts).
  * Like bootstrap it is a library call for whoever controls the database and the Worker secrets (docs/owner-bootstrap.md), never
  * an HTTP route, never SMS or email: the owner account is the one thing that must not be recoverable from the outside.
  *
@@ -59,6 +60,7 @@ export async function recoverOwner(
       "DELETE FROM recovery_codes WHERE user_id = ? AND consumed_at IS NULL",
       owner.id,
     ),
+    stmt("DELETE FROM authenticator_replacements WHERE user_id = ?", owner.id),
     stmt("DELETE FROM mfa_credentials WHERE user_id = ?", owner.id),
     stmt(
       "INSERT INTO mfa_credentials(user_id,secret_encrypted,last_accepted_step,enabled_at) VALUES (?,?,0,NULL)",

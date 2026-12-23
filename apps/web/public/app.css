@@ -169,6 +169,10 @@ details { width: 100%; border-block: 1px solid var(--line); margin: 1.25rem 0; }
 details + details { margin-top: -1.3rem; }
 summary { min-height: 48px; padding: 10px 0; font-weight: 600; color: var(--act); cursor: pointer; }
 .inside { padding: 4px 0 12px; }
+h3 { font-size: 1.05rem; line-height: 1.3; margin: 1.5rem 0 0.5rem; }
+.qr { display: block; width: min(100%, 240px); margin: 0 0 1rem; border: 1px solid var(--line); }
+.key, .codes { font: 1.0625rem/1.6 ui-monospace, Menlo, Consolas, monospace; background: var(--panel); padding: 12px 16px; }
+.codes { list-style: none; margin: 0 0 1.25rem; columns: 15ch; white-space: nowrap; }
 pre, .code { font: 0.8125rem/1.5 ui-monospace, Menlo, Consolas, monospace; white-space: pre-wrap; }
 dialog { width: min(520px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); overflow: auto; padding: 22px 20px; color: inherit; background: var(--bg); border: 0; border-radius: 10px; }
 dialog::backdrop { background: #031418b3; }
@@ -177,4 +181,7 @@ dialog::backdrop { background: #031418b3; }
 @media print {
   #top, #nav, .actions, .strip, #toast { display: none !important; }
   #main { max-width: none; padding: 0; }
+  body:has(dialog[open]) > :not(dialog) { display: none !important; }
+  dialog[open] { position: static; width: auto; max-height: none; overflow: visible; }
+  dialog .field, dialog details { display: none; }
 }

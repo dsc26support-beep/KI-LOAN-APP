@@ -12,7 +12,7 @@ npm ci
 npm run typecheck
 npm test
 ```
-Expected: typecheck prints nothing; `Tests 463 passed (463)` (the D1 tests start a local workerd via miniflare and take a few seconds).
+Expected: typecheck prints nothing; `Tests 474 passed (474)` (the D1 tests start a local workerd via miniflare and take a few seconds).
 
 ## See it running (fake data, this computer only)
 ```
@@ -20,7 +20,7 @@ npm run demo
 ```
 Open http://localhost:8787 in Chrome or Edge. The terminal lists one-time passwords for the lender and six sample borrowers (new ones every start) and prints the text-message codes; nothing is really sent. For the lender's authenticator code run `npm run demo:code`. The data disappears when you stop it.
 
-- `npm run e2e:lender` walks the lender's less common work (declining, default to debt release, refunds, bank statements, year end) against its own fresh demo
+- `npm run e2e:lender` walks the lender's less common work (declining, default to debt release, refunds, bank statements, year end, a lost authenticator) against its own fresh demo
 - `npm run e2e` walks every screen in a real browser against a freshly started demo (needs Playwright with Chromium, which is not a dependency here)
 - `npm run web:version` after changing anything in `apps/web/public`, so installed copies update; a test fails if you forget
 - `npm run preview:build` makes a static click-through from a fresh demo. Hosting a demo copy: `docs/hosted-demo.md`
