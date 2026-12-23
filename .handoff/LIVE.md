@@ -1,11 +1,11 @@
 # handoff: lost authenticator
-updated: 2026-12-23 | branch: claude/replace-authenticator | PR 2 (draft, open)
+updated: 2026-12-23 | branch: claude/replace-authenticator | PR 2 merged
 
 ## goal
 Loan-management PWA for a small lender in South Tarawa. This round: let the lender replace a lost authenticator in the app. Fake data only.
 
 ## next-steps
-1. Owner to decide: merge PR 2 into main (asked, not answered).
+1. PR 2 merged at the owner's OK; full handoff: .handoff/20261223-0332-lost-authenticator-merged.md
 2. Offered: automatic tests on GitHub (CI).
 3. Not started: schedules with custom dates and amounts; defining a product's fees.
 4. Later: SMS provider, file storage and scanner, Sheets mirror, backups, settlement and hardship requests.
@@ -36,5 +36,4 @@ Loan-management PWA for a small lender in South Tarawa. This round: let the lend
 - `hosted:check` needs the gitignored .hosted/sign-in.json, lost with the container.
 
 ## open-questions
-- Merge PR 2?
 - Accountant: unrecorded interest at write-off; calendar fiscal year.
