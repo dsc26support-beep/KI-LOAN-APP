@@ -1,5 +1,6 @@
 import { get, post, session, today, upload } from "./api.js";
 import { go, reload } from "./app.js";
+import { business, contactSlot, payInstructions } from "./business.js";
 import { loadDraft, purgeDrafts, saveDraft } from "./drafts.js";
 import { sessionsPanel } from "./sessions.js";
 import {
@@ -113,7 +114,10 @@ export const paymentsTable = (items, extra) =>
   );
 
 export async function receiptView(id) {
-  const r = await get(`/payments/${id}/receipt`);
+  const [r, b] = await Promise.all([
+    get(`/payments/${id}/receipt`),
+    business(),
+  ]);
   return [
     title(`Receipt ${r.receiptNo}`),
     h(
@@ -123,6 +127,7 @@ export async function receiptView(id) {
       h("strong", {}, money(r.amountCents)),
     ),
     facts([
+      b.version > 0 && ["Lender", b.name],
       ["Date received", date(r.receivedDate)],
       ["Paid through", r.provider],
       ["Reference", r.referenceMasked],
@@ -181,11 +186,18 @@ export async function receiptView(id) {
 /** Frozen agreement terms in plain words. The same view serves the owner. */
 export function termsView(a) {
   const t = a.terms;
+  const from = t.lender;
   const unit =
     { FORTNIGHT: "fortnight", WEEK: "week", MONTH: "month" }[t.durationUnit] ??
     "period";
   return [
     facts([
+      from && ["Lender", from.name],
+      from?.address && [
+        "Lender's address",
+        h("span", { class: "lines" }, from.address),
+      ],
+      from?.phone && ["Lender's phone", from.phone],
       ["Most you can borrow", money(t.approvedCapCents), true],
       ["Days of grace after a due date", String(t.graceDays)],
       ["First repayment", t.firstInstalment],
@@ -870,9 +882,10 @@ export const borrowerViews = {
         title("Report a payment"),
         h("p", { class: "empty" }, "You have no active loan to pay."),
       ];
-    const [{ accounts }, claims] = await Promise.all([
+    const [{ accounts }, claims, b] = await Promise.all([
       get("/payment-accounts"),
       get(`/loans/${loan.id}/claims`),
+      business(),
     ]);
     if (!accounts.length)
       return [
@@ -885,6 +898,7 @@ export const borrowerViews = {
             "The lender has not set up an account for payments yet. Do not send money. Contact the lender.",
           ),
         ),
+        contactSlot(),
       ];
     const prior = priorId
       ? claims.find((c) => c.id === priorId && c.awaitingBorrower)
@@ -911,6 +925,7 @@ export const borrowerViews = {
             {},
             "First send the money through your bank or mobile wallet. Then tell us about it here. This page does not move any money.",
           ),
+      !prior && payInstructions(b),
       form({
         id: "pay",
         fields: [
@@ -1006,6 +1021,7 @@ export const borrowerViews = {
         { class: "hint" },
         "To correct your name or date of birth, contact the lender.",
       ),
+      contactSlot(),
       more(
         "Change my mobile number",
         form({

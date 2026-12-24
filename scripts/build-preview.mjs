@@ -55,7 +55,7 @@ async function record(who, signIn) {
   await page.reload();
   const todo = ["home", "account", "accounts", "apply", "pay"];
   const done = new Set();
-  if (who === "lender") todo.push("security");
+  if (who === "lender") todo.push("business", "security");
   while (todo.length) {
     const hash = todo.shift();
     if (done.has(hash)) continue;
@@ -122,7 +122,7 @@ const about =
   "A clickable preview of a small lender's loan app for phones, with sample people and money. Switch between a borrower who is repaying, a borrower with an agreement to accept, and the lender. Shows balances, repayment schedule, receipts, payment checks, loans, reports and month end. Nothing is saved.";
 const html = readFileSync(join(web, "index.html"), "utf8")
   .replace(
-    "<title>Kiribati Loans</title>",
+    "<title>Loans</title>",
     `<title>Kiribati Loans preview</title>\n    <meta name="claude:search" content="${about}" />`,
   )
   .replace(/\s*<link rel="(manifest|icon|apple-touch-icon)"[^>]*>/g, "")

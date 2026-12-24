@@ -12,7 +12,7 @@ npm ci
 npm run typecheck
 npm test
 ```
-Expected: typecheck prints nothing; `Tests 481 passed (481)` (the D1 tests start a local workerd via miniflare and take a few seconds).
+Expected: typecheck prints nothing; `Tests 494 passed (494)` (the D1 tests start a local workerd via miniflare and take a few seconds).
 
 GitHub runs all of this, plus both browser walks below, on every pull request and every change to `main` (`.github/workflows/tests.yml`). It uses fake data, needs no secrets and deploys nothing.
 
@@ -26,6 +26,10 @@ Open http://localhost:8787 in Chrome or Edge. The terminal lists one-time passwo
 - `npm run e2e` walks every screen in a real browser against a freshly started demo (needs Playwright with Chromium, which is not a dependency here)
 - `npm run web:version` after changing anything in `apps/web/public`, so installed copies update; a test fails if you forget
 - `npm run preview:build` makes a static click-through from a fresh demo. Hosting a demo copy: `docs/hosted-demo.md`
+
+## One copy for each lender
+The app is made for one lender. Another lender gets their own copy: own web address, own database, own keys. After signing in, they
+open **Settings > Your business** to set the name, logo, main colour, contact details and payment instructions. No code is changed.
 
 ## Layout
 - `apps/web/public/` the app people see: plain HTML, CSS and browser modules, no framework and no build step

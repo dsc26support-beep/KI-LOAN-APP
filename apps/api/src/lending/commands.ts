@@ -14,6 +14,7 @@ import { randomToken, sha256Hex } from "../crypto";
 import { Db, Stmt, stmt, versionGuardedUpdate } from "../db";
 import { issueChallenge, verifyChallenge } from "../otp";
 import { SmsPort } from "../auth";
+import { currentProfile } from "../profile";
 import { AppError, canonicalJson } from "../util";
 import { ACC, journalStatements } from "./ledger";
 import {
@@ -372,8 +373,19 @@ export async function createAgreement(c: Ctx, i: { loanId: string }) {
         "SELECT fee_type, amount_cents FROM fee_definitions WHERE product_version_id = ? ORDER BY fee_type",
         [pv.id],
       );
+      // frozen with the rest: a later change of name does not touch agreements already made
+      const lender = await currentProfile(c.db);
       const terms = {
         schemaVersion: 1,
+        ...(lender
+          ? {
+              lender: {
+                name: lender.name,
+                ...(lender.address ? { address: lender.address } : {}),
+                ...(lender.phone ? { phone: lender.phone } : {}),
+              },
+            }
+          : {}),
         loanId: i.loanId,
         version,
         currency: "AUD",

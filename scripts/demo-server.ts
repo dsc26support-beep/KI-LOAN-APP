@@ -74,7 +74,6 @@ const TYPES: Record<string, string> = {
   ".js": "text/javascript; charset=utf-8",
   ".svg": "image/svg+xml",
   ".png": "image/png",
-  ".webmanifest": "application/manifest+json",
 };
 /** The same headers Cloudflare will add, read from the same file, so the browser policy is exercised here too. */
 const pageHeaders = Object.fromEntries(

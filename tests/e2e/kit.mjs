@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const axePath = require.resolve("axe-core/axe.min.js");
-const root = fileURLToPath(new URL("../..", import.meta.url));
+export const root = fileURLToPath(new URL("../..", import.meta.url));
 export const shots = process.env.SHOTS;
 if (shots) mkdirSync(shots, { recursive: true });
 export const URL_ = process.env.APP_URL ?? "http://localhost:8787";

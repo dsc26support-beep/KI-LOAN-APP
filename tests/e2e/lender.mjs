@@ -13,6 +13,7 @@ import {
   open,
   owner,
   png,
+  root,
   sendAndWait,
   totp,
   settle,
@@ -463,9 +464,106 @@ await sendAndWait(o, "year-close");
 check(closed === "POST", "closing sends the request");
 await o.unrouteAll();
 
+/* ---------------------------------------------------- the lender's own name, logo and colour */
+await o.click("#user >> text=Settings");
+await settle(o);
+await inspect(o, "lx-business");
+const barColour = (page) =>
+  page.evaluate(
+    () => getComputedStyle(document.getElementById("top")).backgroundColor,
+  );
+const standard = await barColour(o);
+await o.fill("#business-name", "Te Mwane Lending");
+await o.fill("#business-colour", "#ffd84d"); // far too light for white words
+check(
+  /Te Mwane Lending/.test(await o.locator(".sample").innerText()),
+  "the sample follows what is typed",
+);
+check((await barColour(o)) === standard, "nothing changes before saving");
+await o.setInputFiles("#business-logo", join(root, "tests/e2e/kit.mjs"));
+await sendAndWait(o, "business");
+check(
+  /Choose a picture/.test(await o.locator("#business-logo-e").textContent()),
+  "a file that is not a picture is refused",
+);
+await o.setInputFiles(
+  "#business-logo",
+  join(root, "apps/web/public/icon-512.png"),
+);
+await o.waitForSelector(".sample img[src^='blob:']");
+await inspect(o, "lx-business-filled");
+await o.fill("#business-payHow", "Sample Bank, account ending 7777");
+await sendAndWait(o, "business");
+await o.waitForSelector("dialog >> text=Change how borrowers pay you?");
+await inspect(o, "lx-business-confirm");
+await o.click("dialog >> text=Go back");
+await o.waitForSelector("dialog", { state: "detached" });
+check((await barColour(o)) === standard, "going back saves nothing");
+await sendAndWait(o, "business");
+await o.click("dialog >> text=Yes, change it");
+await o.waitForSelector("#brand-name:text-is('Te Mwane Lending')");
+await settle(o);
+await o.waitForFunction(
+  () => document.querySelector("#brand img")?.naturalWidth === 256,
+);
+check((await barColour(o)) !== standard, "the top bar has the new colour");
+check(
+  /· Te Mwane Lending$/.test(await o.title()),
+  "the window title has the name",
+  await o.title(),
+);
+await inspect(o, "lx-business-saved");
+// a second page still open on the old details cannot save over them
+await o.route("**/api/v1/business-profile", async (r) => {
+  if (r.request().method() !== "GET") return r.continue();
+  const res = await r.fetch();
+  const j = await res.json();
+  j.data.version--;
+  await r.fulfill({ response: res, json: j });
+});
+await visit(o, "home", "lx-home-own-look");
+await visit(o, "business", "lx-business-old");
+await sendAndWait(o, "business");
+await o.waitForSelector("#business .note.bad:not([hidden])");
+check(
+  /changed while you had it open/.test(
+    await o.locator("#business .note.bad").innerText(),
+  ),
+  "old details cannot overwrite newer ones",
+);
+await o.unrouteAll();
+
+const own = await open(360);
+await own.waitForSelector("#brand-name:text-is('Te Mwane Lending')");
+await own.waitForSelector("text=Contact Te Mwane Lending");
+await inspect(own, "lx-signin-own-look");
+check(
+  !/7777/.test(await main(own)),
+  "payment instructions are not shown before signing in",
+);
+await borrower(own, 0);
+await visit(own, "pay", "lx-pay-own-look");
+check(
+  /account ending 7777/.test(await main(own)),
+  "the borrower sees how to pay",
+);
+await visit(own, "account", "lx-account-own-look");
+await own.emulateMedia({ colorScheme: "dark" });
+await visit(own, "pay", "lx-pay-own-look-dark");
+check(!own.problems.length, "own look: no script errors", own.problems.join());
+const icon = await own.evaluate(async () => {
+  const link = document.querySelector("link[rel=manifest]").href;
+  return (await fetch(link)).json();
+});
+check(
+  icon.name === "Te Mwane Lending" && /logo/.test(icon.icons[0].src),
+  "a home screen copy carries the name and logo",
+);
+
 /* ---------------------------------------------------- the same screens on a phone */
 await o.setViewportSize({ width: 360, height: 740 });
 for (const s of [
+  "business",
   "holidays",
   "statements",
   statement,
