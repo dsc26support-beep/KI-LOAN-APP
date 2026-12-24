@@ -1,39 +1,39 @@
-# handoff: custom repayment schedules
-updated: 2026-12-23 | branch: claude/custom-schedules | PR 5 draft, not merged
+# handoff: "Your business" page
+updated: 2026-12-24 | branch: claude/your-business | PR 6 draft (base claude/custom-schedules), PR 5 draft; neither merged
 
 ## goal
-Loan-management PWA for a small lender in South Tarawa. This round: lender sets own repayment dates and amounts. Fake data only.
+Loan-management PWA for a small lender in South Tarawa. This round: lender sets own name, logo, colour, contact details, payment instructions. Fake data only.
 
 ## next-steps
-1. Confirm the 3 GitHub checks on PR 5 (were still running; this push restarts them).
-2. Merge PR 5 only when the owner asks.
-3. Owner wants lenders to "own" (customise) their app. Recommended, awaiting answer: separate copy per lender; first build a "Your business" page (name, logo, colour, contact, hours, payment instructions).
-4. After that: loan products and fees screen, own wording and Kiribati language, feature switches, staff sign-ins.
+1. Confirm the 3 GitHub checks on PR 6 (first run failed on a test fault, fixed: same borrower signed in twice within a minute).
+2. Merge only when the owner asks: PR 5 first, then retarget PR 6 to main.
+3. After that, in recommended order: loan products and fees screen; own wording and Kiribati language; feature switches; staff sign-ins; setup script for a new lender's copy.
 
 ## state
-- done: `js/schedule.js` (dialogs), `js/plan.js` (sums and dates); "Change dates or amounts" and "Choose my own dates and amounts"
-- done: server names both figures on a wrong total, refuses dates over 10 years away, saves all rows in one statement
-- done: tsc clean; vitest 481; `e2e` 445 (STEP_UP=1); `e2e:lender` 454
-- done: hosted demo deployed, no migration; hosted check passed, files byte-identical; private preview artifact updated
-- unverified: saving a custom schedule on the hosted demo; any browser but Chromium; real phones
+- done: migration 0022 (append-only versions, logos in D1); `apps/api/src/{profile,logo}.ts`; routes `/business-profile`, `/logo/<sha>`, `/manifest`
+- done: `js/business.js` (page, branding), `js/brand.js` (contrast); Settings has tabs Your business / Security
+- done: shown on top bar, sign-in, account, pay, receipts, PDF exports, home-screen manifest; new agreements freeze lender name/address/phone
+- done: tsc clean; vitest 494; `e2e` 445; `e2e:lender` 532
+- done: hosted demo has 0022 and the new code; hosted check passed; private preview artifact updated
+- unverified: saving on the hosted demo; installing to a real home screen; any browser but Chromium; real phones
 
 ## decisions
-- Weekends and holidays are pointed out, never moved by themselves: the lender's own dates are a deliberate choice.
-- Amounts are principal only; must equal principal owing exactly.
-- Rows saved with json_each because D1 limits queries per request.
-- Separate copies recommended over one shared app: only one active owner allowed, no lender id in any table, better privacy, far less work. Shared app only pays off with dozens of lenders.
-- Stay locked in any customising: ledger rules, audit, sign-in security, signed agreements, live-lending switch, rates until legally checked, readable colours.
+- One copy per lender (own address, database, keys); no shared multi-lender app.
+- Payment instructions only for signed-in people; name, logo, contact public. Borrowers see the date they last changed.
+- Colour never refused, only darkened/lightened to 4.5:1.
+- Logo redrawn on device to 256x256 PNG, stripped again on server; D1 because R2 is not enabled.
 - LIVE_LENDING_ENABLED stays false. Rates and fees are unverified fixtures.
 
 ## gotchas
-- A new schedule starts lateness afresh; old overdue status is not carried over. Late fees already charged stay. Borrower gets no message.
-- App name and colours are hardcoded: index.html, manifest.webmanifest, js/app.js, app.css.
+- `/business/...` was already income and costs; the profile lives at `/business-profile`.
+- One text code per phone per minute: never sign the same borrower in twice in a browser walk.
+- Hosted demo shows the standard name until the owner saves their own.
 - Never finish the authenticator replacement on the hosted demo.
 - `npm run web:version` after any change in apps/web/public; new JS files must be listed in sw.js.
 - Hosted deploy: Cloudflare API via a temporary D1, keep_bindings secret_text, delete the temporary D1; migrations first.
 - `hosted:check` needs the gitignored .hosted/sign-in.json, lost with the container.
 
 ## open-questions
-- Owner: separate copy per lender, and build "Your business" next?
+- Owner: merge PR 5 and PR 6? What next?
 - Owner, optional: branch protection on main; delete leftover branch claude/tests-must-fail.
 - Accountant: unrecorded interest at write-off; calendar fiscal year.
