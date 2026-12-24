@@ -266,10 +266,19 @@ let formSeq = 0;
 /**
  * fields: { name, label, type, hint, value, options, optional, ...attrs }
  *   type "money" gives integer cents above zero, "balance" gives cents that may be zero or negative, "file" gives a File, "check" a boolean; others give trimmed text.
+ * `extra` is anything else to show above the buttons.
  * onsubmit(values, key): `key` stays the same until the server gives a definite answer, so pressing the button again after a
  * dropped connection can never do the thing twice.
  */
-export function form({ fields, submit, onsubmit, secondary, oninput, id }) {
+export function form({
+  fields,
+  submit,
+  onsubmit,
+  secondary,
+  oninput,
+  id,
+  extra,
+}) {
   const fid = id ?? `f${++formSeq}`;
   let key = newKey();
   const summary = h("div", {
@@ -421,6 +430,7 @@ export function form({ fields, submit, onsubmit, secondary, oninput, id }) {
     { novalidate: true, id: fid },
     summary,
     rows,
+    extra,
     h("div", { class: "actions" }, btn, secondary),
   );
   el.addEventListener("input", () => oninput?.(read().out));

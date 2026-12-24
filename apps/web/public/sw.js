@@ -3,7 +3,7 @@
  * anything under /api/, so no sign-in answer, balance, receipt or uploaded file can end up in this cache.
  * VERSION is a hash of the files; `npm run web:version` updates it and a test fails if it is out of date.
  */
-const VERSION = "ca3bfafbcf76";
+const VERSION = "8179e4c61a70";
 const FILES = [
   "/",
   "/app.css",
@@ -16,6 +16,8 @@ const FILES = [
   "/js/auth.js",
   "/js/ui.js",
   "/js/statement.js",
+  "/js/schedule.js",
+  "/js/plan.js",
   "/js/drafts.js",
   "/js/sessions.js",
   "/js/borrower.js",

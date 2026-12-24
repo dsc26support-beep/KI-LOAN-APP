@@ -164,6 +164,40 @@ describe("repayment schedules", () => {
     ]);
   });
 
+  it("custom schedule: says what is wrong with the total, and refuses a mistyped year", async () => {
+    const db = memoryDb();
+    await seedShared(db);
+    const { loanId } = await fundedLoan(db, "1");
+    const mk = (...items: [string, number][]) =>
+      createSchedule(owner(db), {
+        loanId,
+        kind: "CUSTOM",
+        items: items.map(([dueDate, principalCents]) => ({
+          dueDate,
+          principalCents,
+        })),
+      });
+    await expect(mk(["2026-12-21", 90_000])).rejects.toMatchObject({
+      code: "SCHEDULE_TOTAL",
+      message: expect.stringMatching(/A\$900\.00, but A\$1,000\.00/),
+    });
+    await expect(
+      mk(["2026-12-21", 150_000], ["2027-01-21", -50_000]),
+    ).rejects.toMatchObject({ status: 422 });
+    await expect(
+      mk(["2026-12-21", 50_000], ["2072-01-21", 50_000]),
+    ).rejects.toMatchObject({ code: "DATE_TOO_FAR" });
+    await expect(
+      createSchedule(owner(db), {
+        loanId,
+        kind: "EQUAL_PRINCIPAL",
+        count: 2,
+        firstNominalDate: "2062-01-20",
+      }),
+    ).rejects.toMatchObject({ code: "DATE_TOO_FAR" });
+    expect(await count(db, "SELECT id FROM repayment_schedules")).toBe(0);
+  });
+
   it("validation: owner only, bounds, no past start, loan must be active with nothing pending", async () => {
     const db = memoryDb();
     await seedShared(db);
@@ -511,6 +545,42 @@ describe("late-fee assessment", () => {
 });
 
 describe("schedules and late fees on real D1 (miniflare)", () => {
+  it("saves the longest schedule in a few statements, so it stays inside D1's limit per request", async () => {
+    const db = ctx.db;
+    const { loanId } = await fundedLoan(db, "2");
+    let most = 0;
+    const counting = {
+      ...db,
+      first: db.first.bind(db),
+      all: db.all.bind(db),
+      run: db.run.bind(db),
+      batch: (s: Parameters<typeof db.batch>[0]) => {
+        most = Math.max(most, s.length);
+        return db.batch(s);
+      },
+    } as typeof db;
+    await createSchedule(owner(counting), {
+      loanId,
+      kind: "CUSTOM",
+      items: Array.from({ length: 60 }, (_, i) => ({
+        dueDate: new Date(Date.UTC(2027, 0, 4 + 7 * i))
+          .toISOString()
+          .slice(0, 10),
+        principalCents: i === 59 ? 100_000 - 59 * 1_600 : 1_600,
+      })),
+    });
+    expect(most).toBeGreaterThan(0);
+    expect(most).toBeLessThan(20);
+    const v = await view(db, loanId);
+    expect(v.instalments).toHaveLength(60);
+    expect(v.instalments[59]).toMatchObject({
+      sequence: 60,
+      dueDate: "2028-02-21",
+      graceEnd: "2028-02-24",
+      plannedPrincipalCents: 5_600,
+    });
+  }, 60_000);
+
   let ctx: Awaited<ReturnType<typeof realD1>>;
   beforeAll(async () => {
     ctx = await realD1();

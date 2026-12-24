@@ -115,6 +115,115 @@ check(
   rui.problems.join(),
 );
 
+/* ---------------------------------------------------- the lender's own repayment dates and amounts */
+const ahead = (n) =>
+  new Date(Date.now() + 432e5 + n * 864e5).toISOString().slice(0, 10);
+const nextDay = (from, weekday) => {
+  let n = from;
+  while (new Date(`${ahead(n)}T00:00:00Z`).getUTCDay() !== weekday) n++;
+  return ahead(n);
+};
+const plan = () => o.locator("#plan").innerText();
+const parts = () => o.locator("#plan fieldset").count();
+const saved = () =>
+  o.locator("#main table:has-text('Principal due') tbody tr").allInnerTexts();
+
+await openLoan("Ioane");
+await act("Change dates or amounts");
+await o.waitForSelector("#plan");
+await sendAndWait(o, "plan");
+check(
+  /already passed/.test(await plan()) &&
+    /Check the marked boxes/.test(await plan()),
+  "missed dates have to be changed before saving",
+);
+check(
+  await o.evaluate(() => document.activeElement.id === "plan-date-1"),
+  "the first marked box is ready to type in",
+);
+await o.click("dialog >> text=Cancel");
+
+await openLoan("Tebora");
+const before = await saved();
+await act("Replace the schedule");
+await o.fill("#schedule-count", "3");
+await o.fill("#schedule-firstNominalDate", nextDay(3, 1));
+await o.click("text=Choose my own dates and amounts");
+await o.waitForSelector("#plan");
+check((await parts()) === 3, "starts from the numbers already typed");
+check(/Adds up to/.test(await plan()), "and they add up");
+await o.fill("#plan-date-1", nextDay(3, 0));
+check(/is a Sunday/.test(await plan()), "a Sunday is pointed out");
+await o.setViewportSize({ width: 360, height: 740 });
+await inspect(o, "lx-plan-phone");
+await o.setViewportSize({ width: 1280, height: 900 });
+await o.click("dialog >> text=/^Move to Monday/");
+check(!/is a Sunday/.test(await plan()), "one press moves it to Monday");
+await o.fill("#plan-date-2", "2027-01-01");
+check(
+  /is Sample holiday/.test(await plan()),
+  "a holiday the lender entered is named",
+);
+await o.fill("#plan-date-2", nextDay(40, 3));
+await o.fill("#plan-amount-1", "100");
+await o.fill("#plan-amount-2", "50.5");
+await o.fill("#plan-amount-3", "5000");
+check(/more than the/.test(await plan()), "too much is shown");
+await o.fill("#plan-amount-3", "abc");
+await o.click("dialog >> text=Add a repayment");
+check(
+  (await parts()) === 4 && (await o.inputValue("#plan-amount-3")) === "abc",
+  "adding a row keeps what was typed",
+);
+await sendAndWait(o, "plan");
+check(
+  /Enter an amount like/.test(await plan()),
+  "an unreadable amount is marked",
+);
+await o.click("[aria-label='Remove repayment 3']");
+check((await parts()) === 3, "a row can be removed");
+await o.fill("#plan-date-3", nextDay(75, 5));
+await o.fill("#plan-amount-3", "1");
+await sendAndWait(o, "plan");
+check(
+  /must add up to exactly/.test(await plan()),
+  "a total that is short is refused",
+);
+check(/still to place/.test(await plan()), "what is missing is shown");
+await o.click("dialog >> text=Put the difference on the last repayment");
+check(/Adds up to/.test(await plan()), "one press completes the total");
+await inspect(o, "lx-plan");
+await sendAndWait(o, "plan");
+await o.waitForSelector("#plan", { state: "detached" });
+await settle(o);
+const after = await saved();
+check(
+  after.length === 3 &&
+    /\$100\.00/.test(after[0]) &&
+    /\$50\.50/.test(after[1]) &&
+    after.join() !== before.join(),
+  "the loan shows the new schedule",
+  after.join(" / "),
+);
+await inspect(o, "lx-plan-saved");
+
+// change one amount later: the plan opens with what is in use
+await act("Change dates or amounts");
+await o.waitForSelector("#plan");
+check(
+  (await parts()) === 3 && (await o.inputValue("#plan-amount-2")) === "50.50",
+  "changing it starts from the schedule in use",
+);
+await o.click("dialog >> text=Cancel");
+
+const teb = await open(360);
+await borrower(teb, 0);
+await teb.click('a[href^="#loan-"]');
+await settle(teb);
+await inspect(teb, "lx-b-plan");
+check(/\$50\.50/.test(await main(teb)), "the borrower sees the new schedule");
+check(!teb.problems.length, "borrower: no script errors", teb.problems.join());
+
 /* ---------------------------------------------------- holding and paying back an overpayment */
 await openLoan("Tebora");
 await act("Record a payment");
