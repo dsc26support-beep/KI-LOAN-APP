@@ -45,6 +45,8 @@ a { color: var(--act); text-underline-offset: 3px; }
 #top > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 56px; max-width: 1120px; margin: auto; }
 #brand { font-weight: 700; color: #fff; text-decoration: none; display: flex; align-items: center; gap: 10px; min-height: 44px; }
 #brand svg { width: 30px; height: 30px; flex: none; }
+#brand-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.2; }
+.logo { width: 30px; height: 30px; flex: none; border-radius: 5px; background: #fff; }
 #user { display: flex; align-items: center; gap: 12px; flex: none; white-space: nowrap; }
 #user a, #user button { color: #fff; }
 #user button { border-color: #ffffff80; background: none; }
@@ -168,6 +170,13 @@ button:disabled { opacity: 0.6; cursor: progress; }
 .parts .day { grid-column: 1 / -1; margin: 0; }
 .parts fieldset > button { justify-self: start; }
 .sum { position: sticky; bottom: -22px; margin: 0; padding: 12px 0; background: var(--bg); font-weight: 700; }
+.lines { white-space: pre-line; }
+.label { font-weight: 600; margin-bottom: 4px; }
+input[type="color"] { width: 96px; padding: 4px; cursor: pointer; }
+.sample { border: 1px solid var(--line); max-width: 420px; }
+.sample p { margin: 16px; }
+.sample .sample-bar { display: flex; align-items: center; gap: 10px; min-height: 56px; margin: 0; padding: 8px 16px; background: var(--sea); color: #fff; font-weight: 700; }
+.sample-button { display: inline-block; padding: 10px 20px; border-radius: 6px; background: var(--act); color: var(--act-ink); font-weight: 650; }
 .tabs { display: flex; flex-wrap: wrap; gap: 0 20px; margin: 0 0 1.75rem; border-bottom: 1px solid var(--line); }
 .tabs a { min-height: 44px; display: inline-flex; align-items: center; text-decoration: none; border-bottom: 4px solid transparent; }
 .tabs a[aria-current] { color: var(--ink); font-weight: 700; border-color: var(--coral); }

@@ -60,6 +60,14 @@ import {
   verifySession,
 } from "./sessions";
 import { handleLending, isLendingPath } from "./lending/routes";
+import {
+  MAX_PROFILE_BYTES,
+  currentProfile,
+  getBusiness,
+  getLogo,
+  installManifest,
+  saveBusiness,
+} from "./profile";
 import { registerStart, registerVerify } from "./registration";
 import { resetStart, resetVerify } from "./passwordReset";
 import { phoneChangeStart, phoneChangeVerify } from "./phoneChange";
@@ -232,6 +240,81 @@ export function createApp(cfg: AppConfig) {
     if (m === "GET" && path === "/health/live")
       return respond(200, { status: "ok" }, requestId);
 
+    if (path === "/business-profile" || path.startsWith("/business-profile/")) {
+      if (!cfg.auth)
+        throw new AppError(
+          503,
+          "UNAVAILABLE",
+          "Service temporarily unavailable",
+        );
+      const db = cfg.auth.db;
+      if (m === "GET" && path === "/business-profile") {
+        // public, except payment instructions, which need a valid sign-in
+        const token = cookieValue(req.headers.get("cookie"), SESSION_COOKIE);
+        const known =
+          !!token &&
+          !!(await verifySession(db, token, cfg.auth.pepper, cfg.auth.now()));
+        return respond(200, await getBusiness(db, known), requestId);
+      }
+      if (m === "GET" && path === "/business-profile/manifest") {
+        const headers = new Headers(SECURITY_HEADERS);
+        headers.set("content-type", "application/manifest+json");
+        headers.set("cache-control", "no-cache");
+        return new Response(JSON.stringify(await installManifest(db)), {
+          status: 200,
+          headers,
+        });
+      }
+      const lm = /^\/business-profile\/logo\/([0-9a-f]{64})$/.exec(path);
+      if (m === "GET" && lm) {
+        const png = await getLogo(db, lm[1]!);
+        if (!png) throw new AppError(404, "NOT_FOUND", "Not found");
+        const headers = new Headers(SECURITY_HEADERS);
+        headers.set("content-type", "image/png");
+        // the address is the picture's own fingerprint, so it can be kept for good
+        headers.set("cache-control", "public, max-age=31536000, immutable");
+        headers.set("content-security-policy", "default-src 'none'; sandbox");
+        return new Response(png, { status: 200, headers });
+      }
+      if (m === "POST" && path === "/business-profile") {
+        const a = await requireRole(req, "OWNER", true);
+        requireStepUp(a);
+        const now = cfg.auth.now();
+        const idempotencyKey = req.headers.get("idempotency-key") ?? "";
+        if (!/^[\x21-\x7e]{8,128}$/.test(idempotencyKey))
+          throw new AppError(
+            400,
+            "IDEMPOTENCY_KEY_REQUIRED",
+            "An Idempotency-Key header of 8-128 visible characters is required",
+          );
+        if (
+          !(await rateLimitHit(
+            db,
+            `business-save:${a.ctx.userId}`,
+            30,
+            3600,
+            Date.parse(now),
+          ))
+        )
+          throw new AppError(
+            429,
+            "RATE_LIMITED",
+            "Too many changes; try again later",
+          );
+        const r = await saveBusiness(
+          {
+            db,
+            actor: { userId: a.ctx.userId, role: a.ctx.role },
+            env: cfg.env ?? { appEnv: undefined, liveLendingEnabled: false },
+            now,
+            idempotencyKey,
+          },
+          await readJson(req, MAX_PROFILE_BYTES),
+        );
+        return respond(200, r.outcome, requestId);
+      }
+      throw new AppError(404, "NOT_FOUND", "Not found");
+    }
     if (m === "POST" && path === "/auth/owner/login") {
       if (!cfg.auth)
         throw new AppError(
@@ -677,7 +760,11 @@ export function createApp(cfg: AppConfig) {
           `attachment; filename="${ex.filename.replace(/\.csv$/, ".pdf")}"`,
         );
         headers.set("content-security-policy", "default-src 'none'; sandbox");
-        return new Response(renderTablePdf(ex.table, { generatedAt: now }), {
+        const name = (await currentProfile(db))?.name;
+        const table = name
+          ? { ...ex.table, subtitle: [name, ...ex.table.subtitle] }
+          : ex.table;
+        return new Response(renderTablePdf(table, { generatedAt: now }), {
           status: 200,
           headers,
         });

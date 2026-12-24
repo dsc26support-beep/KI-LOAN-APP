@@ -371,16 +371,19 @@ export function form({
       if (f.type === "file") {
         const file = el.files[0];
         if (file) {
+          const pdf = !f.accept || f.accept.includes("pdf");
           out[f.name] = file;
           if (
             ![
               "image/png",
               "image/jpeg",
               "image/webp",
-              "application/pdf",
+              pdf && "application/pdf",
             ].includes(file.type)
           )
-            bad[f.name] = "Choose a photo (PNG, JPEG, WebP) or a PDF";
+            bad[f.name] = pdf
+              ? "Choose a photo (PNG, JPEG, WebP) or a PDF"
+              : "Choose a picture (PNG, JPEG or WebP)";
           else if (file.size > 5 * 1024 * 1024)
             bad[f.name] = "That file is larger than 5 MB";
         } else if (!f.optional) bad[f.name] = "Choose a file";

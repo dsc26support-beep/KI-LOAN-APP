@@ -2,6 +2,7 @@ import { download, get, post, today } from "./api.js";
 import { go, reload } from "./app.js";
 import { authenticatorPanel } from "./authenticator.js";
 import { bookViews } from "./books.js";
+import { businessView, settingsNav } from "./business.js";
 import {
   loanWords,
   owed,
@@ -1875,9 +1876,12 @@ export const ownerViews = {
     ];
   },
 
+  business: businessView,
+
   async security() {
     return [
       title("Security"),
+      settingsNav("security"),
       await authenticatorPanel(),
       await sessionsPanel(),
       section(

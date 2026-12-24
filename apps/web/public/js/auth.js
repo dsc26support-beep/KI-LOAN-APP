@@ -1,5 +1,6 @@
 import { post, session } from "./api.js";
 import { go, signedIn } from "./app.js";
+import { contactSlot } from "./business.js";
 import { form, h, link, more, note, title } from "./ui.js";
 
 const PHONE = {
@@ -69,6 +70,7 @@ function signin(message) {
       h("li", {}, link("reset", "I forgot my password")),
       h("li", {}, link("owner", "Lender sign-in")),
     ),
+    contactSlot(),
   ];
 }
 

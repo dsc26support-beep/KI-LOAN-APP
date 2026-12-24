@@ -1,5 +1,6 @@
 import { ApiError, get, hooks, post, session, whoAmI } from "./api.js";
 import { authViews } from "./auth.js";
+import { businessName, refreshBusiness } from "./business.js";
 import { purgeDrafts } from "./drafts.js";
 import {
   dialog,
@@ -93,7 +94,7 @@ function drawChrome(current) {
     ...(session.role
       ? [
           session.role === "OWNER" &&
-            link("security", "Security", "quiet-link"),
+            link("business", "Settings", "quiet-link"),
           h(
             "button",
             { type: "button", class: "plain small", onclick: signOut },
@@ -156,7 +157,7 @@ async function render() {
   main.removeAttribute("aria-busy");
   main.replaceChildren(...[nodes].flat(9).filter(Boolean));
   const head = main.querySelector("h1");
-  document.title = `${head?.textContent ?? "Loans"} · Kiribati Loans`;
+  document.title = `${head?.textContent ?? "Loans"} · ${businessName()}`;
   head?.focus({ preventScroll: true });
   scrollTo(0, 0);
   drawConnection();
@@ -174,6 +175,7 @@ function drawConnection() {
 
 export async function signedIn() {
   await whoAmI();
+  refreshBusiness(); // payment instructions are only given to people who are signed in
   await loadRole();
   history.replaceState(null, "", "#home");
   await render();
@@ -214,12 +216,14 @@ async function signOut() {
   session.identifier = "";
   session.recovered = false;
   views = authViews;
+  refreshBusiness();
   history.replaceState(null, "", "#signin");
   render();
 }
 
 hooks.signedOut = () => {
   views = authViews;
+  refreshBusiness();
   document.querySelectorAll("dialog").forEach((d) => d.close());
   history.replaceState(null, "", "#expired");
   setTimeout(render);
@@ -312,8 +316,12 @@ hooks.stepUp = () =>
 /* ------------------------------------------------------------ start */
 
 export async function start() {
+  refreshBusiness();
   addEventListener("hashchange", render);
-  addEventListener("online", render);
+  addEventListener("online", () => {
+    refreshBusiness();
+    render();
+  });
   addEventListener("offline", drawConnection);
   // a file dropped by accident must not navigate away from a half-filled form
   for (const t of ["dragover", "drop"])

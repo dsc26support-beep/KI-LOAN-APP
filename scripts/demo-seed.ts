@@ -25,6 +25,7 @@ import {
   importBankStatement,
 } from "../apps/api/src/accounting/bank";
 import { recordBusinessEntry } from "../apps/api/src/accounting/business";
+import { saveBusiness } from "../apps/api/src/profile";
 import { createDraftApplication } from "../apps/api/src/lending/applications";
 import { requestClaimCorrection } from "../apps/api/src/lending/claims";
 import {
@@ -144,6 +145,16 @@ export async function seedDemo(i: {
     password,
     totp: await totpAt(boot.totpSecret, Date.parse(now) / 1000),
     ip: "seed",
+  });
+  await saveBusiness(owner(), {
+    name: "Sample Lending",
+    colour: "#0b4b57",
+    phone: "+686 0000 0000",
+    address: "Example Road, South Tarawa",
+    hours: "Monday to Friday, 9 am to 4 pm",
+    payHow:
+      "Sample wallet or bank, account ending 0001.\nWrite your loan number as the reference.",
+    expectedVersion: 0,
   });
   const bank = (
     await createFinancialAccount(owner(), {
