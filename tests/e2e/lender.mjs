@@ -541,16 +541,23 @@ check(
   !/7777/.test(await main(own)),
   "payment instructions are not shown before signing in",
 );
-await borrower(own, 0);
-await visit(own, "pay", "lx-pay-own-look");
 check(
-  /account ending 7777/.test(await main(own)),
+  !own.problems.length,
+  "signed out: no script errors",
+  own.problems.join(),
+);
+// the borrower from above is still signed in; signing in again would need a second text within a minute
+await teb.reload();
+await settle(teb);
+await visit(teb, "pay", "lx-pay-own-look");
+check(
+  /account ending 7777/.test(await main(teb)),
   "the borrower sees how to pay",
 );
-await visit(own, "account", "lx-account-own-look");
-await own.emulateMedia({ colorScheme: "dark" });
-await visit(own, "pay", "lx-pay-own-look-dark");
-check(!own.problems.length, "own look: no script errors", own.problems.join());
+await visit(teb, "account", "lx-account-own-look");
+await teb.emulateMedia({ colorScheme: "dark" });
+await visit(teb, "pay", "lx-pay-own-look-dark");
+check(!teb.problems.length, "own look: no script errors", teb.problems.join());
 const icon = await own.evaluate(async () => {
   const link = document.querySelector("link[rel=manifest]").href;
   return (await fetch(link)).json();
