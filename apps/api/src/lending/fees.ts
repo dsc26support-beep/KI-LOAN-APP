@@ -68,6 +68,17 @@ export async function defineFee(
           "FEE_EXISTS",
           "This fee is already defined; fee definitions are immutable, so publish a new product version to change it",
         );
+      if (
+        await c.db.first(
+          "SELECT 1 AS x FROM applications WHERE product_version_id = ? LIMIT 1",
+          [i.productVersionId],
+        )
+      )
+        throw new AppError(
+          409,
+          "PRODUCT_IN_USE",
+          "Somebody has already applied under these terms; change the loan product instead",
+        );
       const id = `FEE-${randomToken(8)}`;
       return {
         statements: [

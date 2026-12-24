@@ -159,6 +159,12 @@ const p4 = await open();
 await borrower(p4, 2);
 await inspect(p4, "b3-home-closed");
 await visit(p4, "apply", "b3-apply");
+check(
+  /12\.5% each fortnight for fortnights 1 to 2/.test(await main(p4)) &&
+    /Late fee\s+\$10\.00/.test(await main(p4)),
+  "the cost is shown before applying",
+  await main(p4),
+);
 await p4.fill("#apply-requestedCents", "450");
 await p4.waitForTimeout(900);
 await visit(p4, "home", "b3-home-draft");
@@ -183,6 +189,13 @@ await sendAndWait(p4, "apply");
 await p4.waitForFunction(() => location.hash.startsWith("#application-"));
 await settle(p4);
 await inspect(p4, "b3-application");
+check(
+  // 450 for 2 fortnights at 12.5% and 2 at 5%
+  /\$450\.00 is owing for 4 fortnights, the interest is \$157\.50/.test(
+    await main(p4),
+  ),
+  "the example uses the amount asked for",
+);
 await p4.click("text=Submit application");
 await p4.waitForFunction(() =>
   /The lender has your application/.test(

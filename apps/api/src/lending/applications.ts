@@ -1,4 +1,3 @@
-import { evaluateReleaseGate } from "../../../../packages/domain/src";
 import { randomToken } from "../crypto";
 import { Db, stmt, versionGuardedUpdate } from "../db";
 import { AppError } from "../util";
@@ -6,14 +5,14 @@ import {
   Actor,
   Ctx,
   auditBase,
-  gateEnv,
   notFound,
   outbox,
   requireGate,
   requireOwner,
   run,
 } from "./commands";
-import { loadGateProduct, loadLedgerState, loadProductVersion } from "./load";
+import { loadLedgerState, loadProductVersion } from "./load";
+import { applicationProduct, requireOffered } from "./products";
 
 const MAX_OPEN_DRAFTS = 3;
 const OPEN_STATUSES = ["DRAFT", "SUBMITTED", "UNDER_REVIEW", "INFO_REQUESTED"];
@@ -104,6 +103,7 @@ export async function createDraftApplication(
           };
         }
       }
+      await requireOffered(c.db, pv.id);
       const open = (
         await c.db.first<{ n: number }>(
           "SELECT COUNT(*) AS n FROM applications WHERE borrower_id = ? AND status = 'DRAFT'",
@@ -273,40 +273,6 @@ function paged<T extends { rid: number }>(
   };
 }
 
-/** Product versions the caller can apply for. Borrowers see only versions whose release gate is open (none in production by default). */
-export async function listProductVersions(c: Ctx) {
-  const rows = await c.db.all<{
-    id: string;
-    code: string;
-    name: string;
-    duration_unit: string | null;
-    min_cents: number;
-    max_cents: number;
-    synthetic: number;
-  }>(
-    "SELECT v.id, p.code, p.name, v.duration_unit, v.min_cents, v.max_cents, v.synthetic FROM product_versions v JOIN products p ON p.id = v.product_id ORDER BY v.rowid",
-  );
-  const out = [];
-  for (const r of rows) {
-    const available = evaluateReleaseGate(
-      gateEnv(c),
-      await loadGateProduct(c.db, r.id),
-    ).allowed;
-    if (c.actor.role === "BORROWER" && !available) continue;
-    out.push({
-      id: r.id,
-      code: r.code,
-      name: r.name,
-      durationUnit: r.duration_unit,
-      minCents: r.min_cents,
-      maxCents: r.max_cents,
-      available,
-      ...(c.actor.role === "OWNER" ? { synthetic: r.synthetic === 1 } : {}),
-    });
-  }
-  return out;
-}
-
 interface AppRow {
   id: string;
   status: string;
@@ -376,7 +342,10 @@ export async function getApplication(db: Db, actor: Actor, id: string) {
   );
   if (!r || (actor.role === "BORROWER" && r.user_id !== actor.userId))
     throw notFound();
-  return appView(r, actor.role === "OWNER");
+  return {
+    ...appView(r, actor.role === "OWNER"),
+    product: await applicationProduct(db, r.product_version_id),
+  };
 }
 
 interface LoanListRow {

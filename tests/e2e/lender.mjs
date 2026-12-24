@@ -567,10 +567,120 @@ check(
   "a home screen copy carries the name and logo",
 );
 
+/* ---------------------------------------------------- loan products */
+await visit(o, "products", "lx-products");
+check(/Sample short loan/.test(await main(o)), "the product in use is listed");
+await o.click("text=Add a loan product");
+await o.waitForSelector("#product");
+await settle(o);
+await inspect(o, "lx-product-new");
+await sendAndWait(o, "product");
+check(
+  /Enter name/.test(await o.locator("#product-name-e").textContent()),
+  "an empty product is refused",
+);
+await o.fill("#product-name", "School fees loan");
+await o.fill("#product-minCents", "50");
+await o.fill("#product-maxCents", "20");
+await o.fill("#product-adminFeeCents", "5");
+await o.fill("#rate-bps-1", "abc");
+await sendAndWait(o, "product");
+check(
+  /Enter a rate like/.test(await o.locator("#rate-bps-e-1").textContent()),
+  "a rate that is not a number is explained",
+);
+await o.fill("#rate-bps-1", "4");
+await o.click("text=Add another rate");
+await o.fill("#rate-bps-2", "2.5");
+await inspect(o, "lx-product-rates");
+await sendAndWait(o, "product");
+check(
+  /cannot be less/.test(await o.locator("#product-maxCents-e").textContent()),
+  "limits the wrong way round are explained",
+);
+await o.fill("#product-maxCents", "400");
+await sendAndWait(o, "product");
+await o.waitForSelector("dialog >> text=Add it");
+await inspect(o, "lx-product-confirm");
+check(
+  /owing for 4 fortnights, the interest is \$6\.50/.test(
+    await o.locator("dialog").innerText(),
+  ),
+  "the example cost is right",
+  await o.locator("dialog").innerText(),
+);
+await o.click("dialog >> text=Add it");
+await o.waitForFunction(() => location.hash.startsWith("#product-"));
+await o.waitForSelector("text=Offer to borrowers");
+await settle(o);
+await inspect(o, "lx-product-draft");
+const productHash = await o.evaluate(() => location.hash.slice(1));
+await visit(teb, "apply", "lx-apply-before");
+check(
+  !/School fees loan/.test(await main(teb)),
+  "a product that is not offered is hidden from borrowers",
+);
+await o.click("text=Offer to borrowers");
+await o.waitForSelector("text=Stop offering");
+await settle(o);
+await visit(teb, "home");
+await visit(teb, "apply", "lx-apply-two");
+const second = await teb
+  .locator("#apply-productVersionId option", { hasText: "School fees loan" })
+  .getAttribute("value");
+await teb.selectOption("#apply-productVersionId", second);
+await teb.fill("#apply-requestedCents", "100");
+check(
+  /4% each fortnight/.test(await main(teb)) &&
+    /\$100\.00 is owing for 4 fortnights, the interest is \$13\.00/.test(
+      await main(teb),
+    ),
+  "the terms follow the chosen loan type and amount",
+  await main(teb),
+);
+await sendAndWait(teb, "apply");
+await teb.waitForFunction(() => location.hash.startsWith("#application-"));
+await settle(teb);
+
+// new terms: the draft on the old ones cannot be sent any more
+await o.fill("#rate-bps-1", "3");
+await sendAndWait(o, "product");
+await o.waitForSelector("dialog >> text=Save changes");
+await inspect(o, "lx-product-change");
+await o.click("dialog >> text=Save changes");
+await o.waitForFunction(() =>
+  /3% each fortnight/.test(document.querySelector("#main .facts").innerText),
+);
+await settle(o);
+await o.click("text=Earlier terms");
+check(
+  (await o.locator("details table tbody tr").count()) === 2,
+  "the earlier terms are kept",
+);
+await inspect(o, "lx-product-changed");
+await teb.reload();
+await settle(teb);
+await inspect(teb, "lx-application-old-terms");
+check(
+  /has changed this loan type/.test(await main(teb)) &&
+    /4% each fortnight/.test(await main(teb)) &&
+    !(await teb.locator("text=Submit application").count()),
+  "an unsent application on old terms says so and cannot be sent",
+  await main(teb),
+);
+await o.click("button:text-is('Stop offering')");
+await o.waitForSelector("dialog");
+await o.click("dialog button:text-is('Stop offering')");
+await o.waitForSelector("text=Offer to borrowers");
+await settle(o);
+
 /* ---------------------------------------------------- the same screens on a phone */
 await o.setViewportSize({ width: 360, height: 740 });
 for (const s of [
   "business",
+  "products",
+  "product",
+  productHash,
   "holidays",
   "statements",
   statement,

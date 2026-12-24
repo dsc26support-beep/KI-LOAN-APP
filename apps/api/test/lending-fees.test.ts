@@ -133,12 +133,19 @@ describe("charging fees", () => {
     await expect(charge(db, "no-loan", "p1")).rejects.toMatchObject({
       status: 404,
     });
-    // ADMIN defined AFTER the agreement was accepted was never disclosed to this borrower
-    await defineFee(owner(db), {
-      productVersionId: "pv1",
-      feeType: "ADMIN",
-      amountCents: 500,
-    });
+    // no fee can be added to terms somebody has already applied under, in the command or in the database
+    await expect(
+      defineFee(owner(db), {
+        productVersionId: "pv1",
+        feeType: "ADMIN",
+        amountCents: 500,
+      }),
+    ).rejects.toMatchObject({ code: "PRODUCT_IN_USE" });
+    await expect(
+      db.run(
+        "INSERT INTO fee_definitions(id,product_version_id,fee_type,amount_cents,created_by,created_at) VALUES ('f','pv1','ADMIN',500,'owner','t')",
+      ),
+    ).rejects.toThrow(/in use/);
     await expect(
       charge(db, loanId, "p1", { feeType: "ADMIN" }),
     ).rejects.toMatchObject({ code: "FEE_NOT_IN_AGREEMENT" });
