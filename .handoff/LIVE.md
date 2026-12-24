@@ -5,8 +5,8 @@ updated: 2026-12-24 | branch: claude/your-business | PR 6 draft (base claude/cus
 Loan-management PWA for a small lender in South Tarawa. This round: lender sets own name, logo, colour, contact details, payment instructions. Fake data only.
 
 ## next-steps
-1. Confirm the 3 GitHub checks on PR 6 (first run failed on a test fault, fixed: same borrower signed in twice within a minute).
-2. Merge only when the owner asks: PR 5 first, then retarget PR 6 to main.
+1. GitHub checks: all 3 passed on 93aea62 (first run failed on a test fault, fixed: same borrower signed in twice within a minute).
+2. Owner was asked "merge PR 5 and PR 6?"; awaiting answer. PR 5 first, then retarget PR 6 to main.
 3. After that, in recommended order: loan products and fees screen; own wording and Kiribati language; feature switches; staff sign-ins; setup script for a new lender's copy.
 
 ## state
