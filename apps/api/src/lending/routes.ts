@@ -88,6 +88,7 @@ import {
   confirmHolidays,
   legalCheck,
   legalOverview,
+  legalReminders,
   recordReview,
 } from "./legal";
 import {
@@ -513,6 +514,12 @@ const ROUTES: Route[] = [
     pattern: "/holidays/confirm",
     who: "OWNER",
     handle: async ({ c, b }) => out(await confirmHolidays(c, await b())),
+  },
+  {
+    method: "GET",
+    pattern: "/legal-reminders",
+    who: "OWNER",
+    handle: ({ c }) => legalReminders(c),
   },
   {
     method: "GET",
@@ -1208,6 +1215,7 @@ export const isLendingPath = (path: string) =>
   ) ||
   [
     "/legal",
+    "/legal-reminders",
     "/holidays",
     "/loans",
     "/applications",

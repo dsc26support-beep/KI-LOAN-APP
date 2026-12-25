@@ -3,7 +3,7 @@ import { go, reload } from "./app.js";
 import { settingsNav } from "./business.js";
 import { FILE } from "./kit.js";
 import { costExample, termRows } from "./products.js";
-import { blockedWords } from "./terms.js";
+import { blockedWords, reminderWords } from "./terms.js";
 import {
   confirmBox,
   date,
@@ -65,6 +65,39 @@ const practiceNote = () =>
       "This is a practice copy with made-up loans. You can try these pages, but nothing here changes what borrowers can do.",
     ),
   );
+
+const MOST = 4;
+
+/** For the Today page: dates that will stop new lending, or already have. Nothing at all when there is nothing to do. */
+export function reminderNote({ practice, reminders }) {
+  if (!reminders.length) return null;
+  const left = reminders.length - MOST;
+  return note(
+    !practice && reminders.some((r) => r.stopped) ? "bad" : "wait",
+    h("h2", {}, "Needs your attention"),
+    h(
+      "ul",
+      {},
+      reminders.slice(0, MOST).map((r) => {
+        const [what, meaning] = reminderWords(r, date);
+        return h(
+          "li",
+          {},
+          h("strong", {}, what),
+          " ",
+          meaning,
+          " ",
+          r.kind === "HOLIDAYS"
+            ? link("legal", `Confirm ${r.year}`)
+            : link(`check-${r.versionId}`, `Record a check of ${r.name}`),
+        );
+      }),
+    ),
+    left > 0 && h("p", {}, link("legal", `See ${left} more`)),
+    practice &&
+      h("p", {}, "This is a practice copy, so nothing is really stopped."),
+  );
+}
 
 export async function legalView() {
   const { practice, liveLending, terms, years } = await get("/legal");

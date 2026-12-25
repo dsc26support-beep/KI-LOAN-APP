@@ -1,38 +1,35 @@
-# handoff: legal check screen
-updated: 2026-12-25 | branch: claude/legal-check (from main, which has PR 7) | PR 11 draft (base main), not merged
+# handoff: reminders for legal checks and holidays
+updated: 2026-12-25 | branch: claude/legal-reminders (from main, which has PR 11) | PR 12 draft (base main), not merged
 
 ## goal
-Loan-management PWA for a small lender in South Tarawa. This round: lender records legal checks of rates and fees, confirms public holidays. Fake data only.
+Loan-management PWA for a small lender in South Tarawa. This round: Today page warns before a legal check or holiday year runs out. Fake data only.
 
 ## next-steps
-1. Owner was asked "merge the legal check PR (11) into main?"; awaiting answer. Merge only on their yes. Recommended to them: 11 first, then adjust 10 to fit (WHY: 0024_legal_checks is already on the hosted demo).
+1. Owner was asked "merge the reminders PR (12) into main?"; awaiting answer. Merge only on their yes, once the 3 GitHub checks pass on the newest commit (commits after f52fbff only touch this file).
 2. PRs 8 (new lender copy script), 9 (backups, production guide), 10 (Kiribati wording) come from OTHER project threads. Do not edit or merge without the owner's ask.
-3. Whichever of PR 10 and 11 merges second: merge main in, fix overlaps in business.js, owner.js, ui.js, sw.js, hosted-check, lender.mjs, README, traceability; rerun web:version. PR 10's migration is also numbered 0024 (0024_wording): rename it to 0025, because 0024_legal_checks is already applied on the hosted demo.
-4. Later: reminder before a check or holiday year runs out; feature switches; staff sign-ins.
+3. PR 10 overlaps main: merge main in, fix business.js, owner.js, ui.js, sw.js, hosted-check, lender.mjs, README, traceability; rerun web:version. Rename its migration 0024_wording to 0025, because 0024_legal_checks is merged and applied on the hosted demo. Offered to the owner, not answered; its own thread may still be working on it.
+4. Later: feature switches; staff sign-ins; storing the signed document (needs R2, may cost money); reminders by email or text (paid, needs approval).
 
 ## state
-- done: migration 0024; `apps/api/src/lending/legal.ts`; `holidaysConfirmed`, `holidayYears` in `load.ts`; routes `/legal`, `/legal/:id`, `/legal/:id/reviews`, `/holidays/confirm`; `js/legal.js`
-- done: tsc clean; vitest 534; e2e 440 (without STEP_UP wait); e2e:lender 678; GitHub 3 of 3 on 547e525
-- done: hosted demo has 0024 and the new code, all files match; hosted check passed incl. the legal page; private preview artifact updated
-- unverified: recording a check or confirming holidays on the hosted demo (done only on local copies); browsers other than Chromium
+- done: `GET /legal-reminders` (`legalReminders` in `apps/api/src/lending/legal.ts`), `reminderWords` in `js/terms.js`, `reminderNote` in `js/legal.js`, shown in home of `js/owner.js`. No migration
+- done: tsc clean; vitest 542; e2e 440 (without STEP_UP wait); e2e:lender 700; GitHub 3 of 3 on f52fbff
+- done: hosted demo runs this code, all files match, hosted check 28 of 28; private preview artifact updated
+- unverified: browsers other than Chromium; real phones
 
 ## decisions
-- WHY a check is tied to one version: a lawyer approves exact numbers. Changed terms need a new check; checked terms cannot get new fees.
-- Append-only, newest counts: a refusal takes back an approval at once and history stays.
-- Document never uploaded (R2 is off): only name and SHA-256, worked out on the device.
-- Holidays confirmed per year by count, because holidays are only ever added. From 1 December next year is needed too, as new due dates reach into it.
-- LIVE_LENDING_ENABLED stays outside the app, so no screen can turn on real lending.
-- Demo/test: records can be tried but the gate ignores them (synthetic terms only).
+- WHY reminders: a missed date makes the release gate stop new loans, charges and interest with no warning.
+- 30 days ahead for checks; next year's holidays from 1 November, a month before the gate needs them.
+- Only terms on offer or still in use, so unused products do not nag. Never-checked products are not listed; their own page says so.
+- Practice copies show reminders too, with a line that nothing is really stopped, so the owner can see and try it on the demo.
+- Read-only and same helpers as the gate, so the two cannot disagree. LIVE_LENDING_ENABLED stays outside the app.
 
 ## gotchas
-- `product_versions.holiday_calendar_reviewed` is no longer read by the gate.
-- The gate closes on 1 January if that year is not confirmed. This also freezes interest and new charges.
 - Hook: Bash commands max 500 chars and 10 separators; use scripts.
+- Cloudflare calls may wait for the owner's approval; if one closes unanswered it did not run. Check state, then ask again.
+- Hosted deploy: migration first, then Cloudflare API via a temporary D1, keep_bindings secret_text, delete the temporary D1. A file or two can be served old for about a minute.
 - One text code per phone per minute in browser walks. Never finish the authenticator replacement on the hosted demo.
-- Hosted deploy: migration first, then Cloudflare API via a temporary D1, keep_bindings secret_text, delete the temporary D1.
-- After a deploy a file or two can be served old for about a minute: compare again before worrying.
 
 ## open-questions
-- Owner: merge PR 11? In which order with 8, 9, 10?
+- Owner: merge PR 12? Adjust PR 10 next? Order of 8, 9, 10?
 - Owner, optional: branch protection on main; delete leftover branch claude/tests-must-fail.
 - Accountant: unrecorded interest at write-off; calendar fiscal year.

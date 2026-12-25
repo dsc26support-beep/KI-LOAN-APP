@@ -81,3 +81,26 @@ export function blockedWords(reasons) {
   );
   return [...new Set(out)];
 }
+
+/** One reminder as [what, what it means]. `date` writes a date the way the page does. */
+export function reminderWords(r, date) {
+  if (r.kind === "HOLIDAYS")
+    return [
+      r.changed
+        ? `A holiday was added to ${r.year}, so that list must be confirmed again.`
+        : `The public holidays of ${r.year} are not confirmed yet.`,
+      r.stopped
+        ? "New loans, charges and interest are stopped until they are confirmed."
+        : `From ${date(r.date)}, new loans, charges and interest stop until they are confirmed.`,
+    ];
+  const what = r.newest ? r.name : `${r.name} (earlier terms)`;
+  return r.stopped
+    ? [
+        `The legal check of ${what} ran out after ${date(r.date)}.`,
+        "New loans, charges and interest on these terms are stopped until a new check is recorded.",
+      ]
+    : [
+        `The legal check of ${what} is good until ${date(r.date)}.`,
+        "After that day, new loans, charges and interest on these terms stop until a new check is recorded.",
+      ];
+}

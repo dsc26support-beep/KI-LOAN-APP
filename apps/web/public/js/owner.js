@@ -22,7 +22,7 @@ import {
   opener,
   uploader,
 } from "./kit.js";
-import { checkView, legalView } from "./legal.js";
+import { checkView, legalView, reminderNote } from "./legal.js";
 import { productView, productsView, termRows } from "./products.js";
 import { changeDialog, evenDialog } from "./schedule.js";
 import { sessionsPanel } from "./sessions.js";
@@ -745,7 +745,7 @@ export const ownerViews = {
 
   async home() {
     const t = today();
-    const [bs, inc, claims, apps, unverified, accounts, control] =
+    const [bs, inc, claims, apps, unverified, accounts, control, legal] =
       await Promise.all([
         get(`/accounting/balance-sheet?asOf=${t}`),
         get(`/accounting/income-statement?from=${monthStart()}&to=${t}`),
@@ -754,6 +754,7 @@ export const ownerViews = {
         get("/borrowers?status=UNVERIFIED"),
         get("/financial-accounts"),
         get(`/accounting/receivables?asOf=${t}`),
+        get("/legal-reminders"),
       ]);
     const bal = (code) =>
       bs.assets.find((a) => a.code === code)?.balanceCents ?? 0;
@@ -787,6 +788,7 @@ export const ownerViews = {
     ];
     return [
       title("Today", h("p", { class: "hint" }, `${date(t)}, Tarawa`)),
+      reminderNote(legal),
       h(
         "ul",
         { class: "todo" },

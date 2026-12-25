@@ -10,6 +10,7 @@ import {
   interestFor,
   parsePercent,
   rateLines,
+  reminderWords,
   stepProblems,
   stepsOf,
   // @ts-expect-error plain JavaScript without types
@@ -91,5 +92,24 @@ describe("loan terms on screen", () => {
     expect(
       blockedWords(["LIVE_LENDING_ENABLED is not true", "something new"]),
     ).toHaveLength(2);
+  });
+
+  it("says what a reminder is about and what it stops", () => {
+    const say = (r: object) =>
+      reminderWords(r, (d: string) => `<${d}>`).join(" ");
+    const check = { kind: "CHECK", name: "Short loan", date: "2027-01-05" };
+    expect(say({ ...check, newest: true, stopped: false })).toMatch(
+      /check of Short loan is good until <2027-01-05>\. After that day, .* stop/,
+    );
+    expect(say({ ...check, newest: false, stopped: true })).toMatch(
+      /Short loan \(earlier terms\) ran out after <2027-01-05>\. .* are stopped/,
+    );
+    const year = { kind: "HOLIDAYS", year: "2027", date: "2026-12-01" };
+    expect(say({ ...year, changed: false, stopped: false })).toMatch(
+      /2027 are not confirmed yet\. From <2026-12-01>/,
+    );
+    expect(say({ ...year, changed: true, stopped: true })).toMatch(
+      /added to 2027.* are stopped until/,
+    );
   });
 });
