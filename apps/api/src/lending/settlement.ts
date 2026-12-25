@@ -42,7 +42,7 @@ async function pendingInterest(
   const pv = (await loadProductVersion(c.db, loan.product_version_id))!;
   const allowed = evaluateReleaseGate(
     gateEnv(c),
-    await loadGateProduct(c.db, pv.id),
+    await loadGateProduct(c.db, pv.id, tarawaDate(c.now)),
   ).allowed;
   if (!allowed) return { cents: 0, frozen: true };
   const plan = (await loadRatePlan(c.db, pv.id, pv.synthetic === 1))!;

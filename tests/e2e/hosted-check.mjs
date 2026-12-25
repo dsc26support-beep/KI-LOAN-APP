@@ -94,6 +94,7 @@ for (const s of [
   "business",
   "products",
   "product-demo-p",
+  "legal",
   "security",
   "home",
 ]) {

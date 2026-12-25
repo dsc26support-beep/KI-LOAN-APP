@@ -12,7 +12,7 @@ npm ci
 npm run typecheck
 npm test
 ```
-Expected: typecheck prints nothing; `Tests 523 passed (523)` (the D1 tests start a local workerd via miniflare and take a few seconds).
+Expected: typecheck prints nothing; `Tests 548 passed (548)` (the D1 tests start a local workerd via miniflare and take a few seconds).
 
 GitHub runs all of this, plus both browser walks below, on every pull request and every change to `main` (`.github/workflows/tests.yml`). It uses fake data, needs no secrets and deploys nothing.
 

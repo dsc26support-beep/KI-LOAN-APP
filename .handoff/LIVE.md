@@ -1,38 +1,38 @@
-# handoff: loan products screen
-updated: 2026-12-25 | branch: claude/loan-products (from main, which has PRs 5 and 6) | PR 7 draft (base main), not merged
+# handoff: legal check screen
+updated: 2026-12-25 | branch: claude/legal-check (from main, which has PR 7) | PR 11 draft (base main), not merged
 
 ## goal
-Loan-management PWA for a small lender in South Tarawa. This round: lender sets up own loan products and fees. Fake data only.
+Loan-management PWA for a small lender in South Tarawa. This round: lender records legal checks of rates and fees, confirms public holidays. Fake data only.
 
 ## next-steps
-1. GitHub: all 3 checks passed on the last code commit; later commits only touch this file.
-2. Owner was asked "merge the loan products PR (7) into main?"; awaiting answer. Merge only on their yes.
-3. After that, in recommended order: own wording and Kiribati language; feature switches; staff sign-ins; setup script for a new lender's copy.
+1. Owner was asked "merge the legal check PR (11) into main?"; awaiting answer. Merge only on their yes. Recommended to them: 11 first, then adjust 10 to fit (WHY: 0024_legal_checks is already on the hosted demo).
+2. PRs 8 (new lender copy script), 9 (backups, production guide), 10 (Kiribati wording) come from OTHER project threads. Do not edit or merge without the owner's ask.
+3. Whichever of PR 10 and 11 merges second: merge main in, fix overlaps in business.js, owner.js, ui.js, sw.js, hosted-check, lender.mjs, README, traceability; rerun web:version. PR 10's migration is also numbered 0024 (0024_wording): rename it to 0025, because 0024_legal_checks is already applied on the hosted demo.
+4. Later: reminder before a check or holiday year runs out; feature switches; staff sign-ins.
 
 ## state
-- done: migration 0023 (terms immutable, products.row_version, status = offered or not); `apps/api/src/lending/products.ts`; routes `/products`, `/:id`, `/:id/{change,offer,stop}`
-- done: `js/products.js` (pages, shared term rows), `js/terms.js` (sums, words); Settings tab "Loan products"; borrower sees cost before applying
-- done: tsc clean; vitest 509; `e2e` 447; `e2e:lender` 625
-- done: hosted demo has 0023 and the new code; hosted check passed incl. product pages; private preview artifact updated
-- unverified: adding or changing a product on the hosted demo (done only on local copies)
-- unverified: any browser but Chromium; real phones
+- done: migration 0024; `apps/api/src/lending/legal.ts`; `holidaysConfirmed`, `holidayYears` in `load.ts`; routes `/legal`, `/legal/:id`, `/legal/:id/reviews`, `/holidays/confirm`; `js/legal.js`
+- done: tsc clean; vitest 534; e2e 440 (without STEP_UP wait); e2e:lender 678; GitHub 3 of 3 on 547e525
+- done: hosted demo has 0024 and the new code, all files match; hosted check passed incl. the legal page; private preview artifact updated
+- unverified: recording a check or confirming holidays on the hosted demo (done only on local copies); browsers other than Chromium
 
 ## decisions
-- WHY versioned: a borrower must keep the terms they applied under or signed. A change makes a new version; sent applications and loans keep theirs; drafts on old terms must be restarted.
-- Demo/test copies always make synthetic terms, other copies always real ones that wait for a compliance review.
-- 50%/fortnight and $1,000,000 are typing-mistake limits, not legal ones.
-- LIVE_LENDING_ENABLED stays false. Demo rates and fees are unverified fixtures.
+- WHY a check is tied to one version: a lawyer approves exact numbers. Changed terms need a new check; checked terms cannot get new fees.
+- Append-only, newest counts: a refusal takes back an approval at once and history stays.
+- Document never uploaded (R2 is off): only name and SHA-256, worked out on the device.
+- Holidays confirmed per year by count, because holidays are only ever added. From 1 December next year is needed too, as new due dates reach into it.
+- LIVE_LENDING_ENABLED stays outside the app, so no screen can turn on real lending.
+- Demo/test: records can be tried but the gate ignores them (synthetic terms only).
 
 ## gotchas
-- No screen or API records a compliance review or confirms the holiday calendar, so a real product cannot be opened yet (told the owner).
-- `defineFee` refuses once anybody has applied under the version (PRODUCT_IN_USE).
-- products inserted by SQL default to DRAFT (hidden); seeds must set status ACTIVE.
-- One text code per phone per minute: never sign the same borrower in twice in a browser walk.
-- Never finish the authenticator replacement on the hosted demo.
-- `npm run web:version` after any change in apps/web/public; new JS files must be listed in sw.js.
+- `product_versions.holiday_calendar_reviewed` is no longer read by the gate.
+- The gate closes on 1 January if that year is not confirmed. This also freezes interest and new charges.
+- Hook: Bash commands max 500 chars and 10 separators; use scripts.
+- One text code per phone per minute in browser walks. Never finish the authenticator replacement on the hosted demo.
 - Hosted deploy: migration first, then Cloudflare API via a temporary D1, keep_bindings secret_text, delete the temporary D1.
+- After a deploy a file or two can be served old for about a minute: compare again before worrying.
 
 ## open-questions
-- Owner: merge the loan products PR? What next?
+- Owner: merge PR 11? In which order with 8, 9, 10?
 - Owner, optional: branch protection on main; delete leftover branch claude/tests-must-fail.
 - Accountant: unrecorded interest at write-off; calendar fiscal year.

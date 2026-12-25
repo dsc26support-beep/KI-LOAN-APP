@@ -26,7 +26,7 @@ Do the parts in order. Write the date and the person beside each step when it is
 | # | Step | State |
 |---|---|---|
 | 2.1 | Creating the first lender account in a Cloudflare database. The operator commands only work on a local file (`docs/owner-bootstrap.md`) | Not built |
-| 2.2 | Recording the lawyer's review and confirming the holiday calendar. Without both, the app refuses every real loan product | Not built |
+| 2.2 | In Settings, Legal check: record the lawyer's approval of the exact terms, and confirm the year's public holidays. Without both, the app refuses every real loan product. Keep the signed document yourself: the app stores only its name and fingerprint | Ready |
 | 2.3 | A backup of uploaded files (receipts and payment proof), with a tested restore | Not built |
 | 2.4 | Replacing `ENCRYPTION_KEY`. The Worker reads one key only: changing it locks the lender's authenticator. A written procedure is needed | Not built |
 | 2.5 | A warning when something fails (errors, failed sign-ins, a missed backup, a daily job that did not run) | Not built |
@@ -72,7 +72,7 @@ Only after parts 1 to 4. It stays empty and closed to lending.
    Make and store `BACKUP_KEY` too. It is not set on Cloudflare.
 5. `npx wrangler deploy --env production`.
 6. Create the lender's account (2.1), sign in, set up the authenticator, keep the 10 recovery codes on paper.
-7. Settings: business details, payment instructions, bank and mobile accounts, holidays.
+7. Settings: business details, payment instructions, bank and mobile accounts, loan products, holidays, then the legal check (2.2).
 8. Make the first backup, restore it into a separate temporary database, and see `identical`.
    Sign in to a local copy of it with the stored keys: this proves that the keys on paper are the right ones.
 
@@ -82,7 +82,7 @@ Every answer must be yes. The owner signs and dates it.
 
 - [ ] Every step in parts 1 to 5 is done, or the owner has accepted the gap in writing after advice
 - [ ] The lawyer's approval is recorded in the app, has not expired, and matches the loan product offered
-- [ ] The holiday calendar is confirmed
+- [ ] This year's public holidays are confirmed (from 1 December, next year's too)
 - [ ] A backup from today exists in two places, neither of them Cloudflare
 - [ ] A restore on Cloudflare was identical within the last 7 days
 - [ ] Two people can open the backups and can get into Cloudflare
@@ -101,4 +101,5 @@ Only then does the owner, and nobody else, set `LIVE_LENDING_ENABLED` to `true`.
 | Every month | `verify` the newest backup; reconcile; lock the month |
 | Every 3 months | full restore drill on a new temporary database; check who has access |
 | Every change to the app | backup first; checks pass; try it on the demo; migration, then deploy; know how to go back |
-| Every year | year-end close with the accountant; renew the legal review before it expires; the app stops new lending when it does |
+| Every December | confirm next year's public holidays. Without that the app stops new lending and interest on 1 January, and it gives no reminder |
+| Every year | year-end close with the accountant; renew the legal check before its last day, when the app stops new lending |
