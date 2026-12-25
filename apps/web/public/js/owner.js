@@ -22,6 +22,7 @@ import {
   opener,
   uploader,
 } from "./kit.js";
+import { checkView, legalView } from "./legal.js";
 import { productView, productsView, termRows } from "./products.js";
 import { changeDialog, evenDialog } from "./schedule.js";
 import { sessionsPanel } from "./sessions.js";
@@ -1091,7 +1092,9 @@ export const ownerViews = {
           )
             return;
           await post("/holidays", v, key);
-          toast("Holiday added");
+          toast(
+            "Holiday added. Confirm the list for that year under Settings, Legal check.",
+          );
           reload();
         },
       }),
@@ -1892,6 +1895,8 @@ export const ownerViews = {
   business: businessView,
   products: productsView,
   product: productView,
+  legal: legalView,
+  check: checkView,
 
   async security() {
     return [

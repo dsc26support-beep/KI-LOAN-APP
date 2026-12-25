@@ -5,6 +5,7 @@ import {
 import { randomToken } from "../crypto";
 import { Db, Stmt, stmt, versionGuardedUpdate } from "../db";
 import { AppError, canonicalJson } from "../util";
+import { holidaysConfirmed } from "./load";
 import {
   Ctx,
   auditBase,
@@ -54,7 +55,6 @@ interface VersionRow {
   min_cents: number;
   max_cents: number;
   grace_days: number;
-  holiday_calendar_reviewed: number;
   created_at: string;
   uses: number;
   reviewer: string | null;
@@ -66,13 +66,13 @@ interface VersionRow {
 }
 
 /** Versions with everything needed to show them and to ask the gate. Always three queries, however many there are. */
-async function loadVersions(db: Db, where: string, params: string[]) {
+export async function loadVersions(db: Db, where: string, params: string[]) {
   const rows = await db.all<VersionRow>(
-    `SELECT v.id, v.product_id, p.name, p.code, p.status, p.row_version, v.version, v.synthetic, v.duration_unit, v.min_cents, v.max_cents, v.grace_days, v.holiday_calendar_reviewed, v.created_at,
+    `SELECT v.id, v.product_id, p.name, p.code, p.status, p.row_version, v.version, v.synthetic, v.duration_unit, v.min_cents, v.max_cents, v.grace_days, v.created_at,
       (SELECT MAX(x.version) FROM product_versions x WHERE x.product_id = v.product_id) AS latest,
       (SELECT COUNT(*) FROM applications a WHERE a.product_version_id = v.id AND a.status IN ('SUBMITTED','UNDER_REVIEW','INFO_REQUESTED','APPROVED')) AS uses,
       c.reviewer, c.review_date, c.expiry_date, c.jurisdiction, c.evidence_sha256, c.decision
-     FROM product_versions v JOIN products p ON p.id = v.product_id LEFT JOIN compliance_reviews c ON c.id = v.compliance_review_id
+     FROM product_versions v JOIN products p ON p.id = v.product_id LEFT JOIN compliance_reviews c ON c.id = v.compliance_review_id AND c.product_version_id = v.id
      WHERE ${where} ORDER BY p.rowid, v.version DESC`,
     params,
   );
@@ -113,12 +113,12 @@ async function loadVersions(db: Db, where: string, params: string[]) {
     } satisfies ProductTerms,
   }));
 }
-type Loaded = Awaited<ReturnType<typeof loadVersions>>[number];
+export type Loaded = Awaited<ReturnType<typeof loadVersions>>[number];
 
-const LATEST =
+export const LATEST =
   "v.version = (SELECT MAX(x.version) FROM product_versions x WHERE x.product_id = v.product_id)";
 
-function gate(c: Ctx, { row, terms }: Loaded) {
+function gate(c: Ctx, { row, terms }: Loaded, holidays: boolean) {
   const synthetic = row.synthetic === 1;
   const pv: ProductVersionForGate = {
     id: row.id,
@@ -137,14 +137,21 @@ function gate(c: Ctx, { row, terms }: Loaded) {
           decision: row.decision,
         }
       : undefined,
-    holidayCalendarReviewed: row.holiday_calendar_reviewed === 1,
+    holidayCalendarReviewed: holidays,
   };
   return evaluateReleaseGate(gateEnv(c), pv);
+}
+
+/** The release gate for any number of versions, with the holiday list looked up once. */
+export async function gateFor(c: Ctx) {
+  const holidays = await holidaysConfirmed(c.db, tarawaDate(c.now));
+  return (x: Loaded) => gate(c, x, holidays);
 }
 
 /** What can be applied for: the newest version of each offered product. Borrowers see only those whose release gate is open. */
 export async function listProductVersions(c: Ctx) {
   const all = await loadVersions(c.db, `p.status = 'ACTIVE' AND ${LATEST}`, []);
+  const g = await gateFor(c);
   return all
     .map((x) => ({
       id: x.row.id,
@@ -152,7 +159,7 @@ export async function listProductVersions(c: Ctx) {
       name: x.row.name,
       durationUnit: x.row.duration_unit,
       ...x.terms,
-      available: gate(c, x).allowed,
+      available: g(x).allowed,
       ...(c.actor.role === "OWNER" ? { synthetic: x.row.synthetic === 1 } : {}),
     }))
     .filter((x) => c.actor.role === "OWNER" || x.available);
@@ -184,14 +191,14 @@ export async function requireOffered(db: Db, versionId: string) {
     );
 }
 
-const ownerView = (c: Ctx, x: Loaded) => {
-  const g = gate(c, x);
+const ownerView = (x: Loaded, g: ReturnType<typeof gate>) => {
   return {
     id: x.row.product_id,
     name: x.row.name,
     status: x.row.status,
     version: x.row.row_version,
     termsVersion: x.row.version,
+    versionId: x.row.id,
     termsSince: x.row.created_at,
     ...x.terms,
     allowed: g.allowed,
@@ -202,9 +209,10 @@ const ownerView = (c: Ctx, x: Loaded) => {
 
 export async function listProducts(c: Ctx) {
   requireOwner(c);
+  const g = await gateFor(c);
   return {
     products: (await loadVersions(c.db, LATEST, [])).map((x) =>
-      ownerView(c, x),
+      ownerView(x, g(x)),
     ),
   };
 }
@@ -214,7 +222,7 @@ export async function getProduct(c: Ctx, id: string) {
   const all = await loadVersions(c.db, "v.product_id = ?", [id]);
   if (!all.length) throw notFound();
   return {
-    ...ownerView(c, all[0]!),
+    ...ownerView(all[0]!, (await gateFor(c))(all[0]!)),
     history: all.map((x) => ({
       termsVersion: x.row.version,
       since: x.row.created_at,
@@ -339,7 +347,7 @@ async function requireFreeName(db: Db, name: string, self: string) {
 }
 
 /** Demo and test copies may only ever hold made-up terms, and other copies only real ones, which then wait for a legal review. */
-const isMadeUp = (c: Ctx) =>
+export const isMadeUp = (c: Ctx) =>
   c.env.appEnv === "demo" || c.env.appEnv === "test" ? 1 : 0;
 
 function versionStatements(
@@ -515,7 +523,7 @@ export async function setProductOffered(
           offered ? "This is already offered" : "This is not offered now",
         );
       if (offered) {
-        const g = gate(c, x);
+        const g = (await gateFor(c))(x);
         if (!g.allowed)
           throw new AppError(
             422,

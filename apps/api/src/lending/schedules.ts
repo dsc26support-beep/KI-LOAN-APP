@@ -29,7 +29,7 @@ import { loadLedgerState, loadLoan } from "./load";
 
 const MAX_DAYS = 3650;
 
-const validDate = (d: unknown): d is IsoDate => {
+export const validDate = (d: unknown): d is IsoDate => {
   if (typeof d !== "string") return false;
   try {
     toDayNumber(d);

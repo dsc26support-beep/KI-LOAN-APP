@@ -674,6 +674,114 @@ await o.click("dialog button:text-is('Stop offering')");
 await o.waitForSelector("text=Offer to borrowers");
 await settle(o);
 
+/* ---------------------------------------------------- legal check */
+await visit(o, "legal", "lx-legal");
+check(
+  /practice copy/.test(await main(o)) && /switched on\s+No/.test(await main(o)),
+  "the legal page says this is a practice copy and real lending is off",
+  await main(o),
+);
+await sendAndWait(o, "confirm-2027");
+check(
+  /Tick this box/.test(await o.locator("#confirm-2027-all-e").textContent()),
+  "holidays are not confirmed without the tick",
+);
+await o.fill("#confirm-2027-source", "Sample government notice");
+await o.check("#confirm-2027-all");
+await sendAndWait(o, "confirm-2027");
+await o.waitForSelector("#confirm-2027", { state: "detached" });
+await settle(o);
+await inspect(o, "lx-legal-confirmed");
+check(
+  /From: Sample government notice/.test(await main(o)),
+  "the confirmed list says where it came from",
+);
+await o.click("#main td a:text-is('School fees loan')");
+await o.waitForSelector("#check");
+await settle(o);
+await inspect(o, "lx-check");
+const checkHash = await o.evaluate(() => location.hash.slice(1));
+await o.selectOption("#check-decision", "APPROVED");
+await o.fill("#check-reviewer", "Fake Reviewer");
+await o.fill("#check-reviewerRole", "Lawyer, Sample Law Office");
+await o.fill("#check-reviewDate", ahead(-3));
+await o.setInputFiles("#check-file", png);
+await o.fill("#check-notes", "Sample condition");
+await sendAndWait(o, "check");
+check(
+  /Tick this box/.test(await o.locator("#check-independent-e").textContent()),
+  "the lender must say that somebody else checked",
+);
+await o.check("#check-independent");
+await sendAndWait(o, "check");
+check(
+  /last day/.test(await o.locator("#check-expiryDate-e").textContent()),
+  "an approval needs a last day",
+);
+await o.fill("#check-expiryDate", ahead(1000));
+await sendAndWait(o, "check");
+await o.click("dialog button:text-is('Record approval')");
+await o.waitForFunction(() =>
+  /2 years/.test(document.querySelector("#check-expiryDate-e").textContent),
+);
+check(true, "a last day too far away is refused");
+await o.fill("#check-expiryDate", ahead(300));
+const sentBodies = [];
+o.on("request", (r) => {
+  if (/\/reviews$/.test(r.url())) sentBodies.push(r.postData());
+});
+await sendAndWait(o, "check");
+await o.waitForSelector("dialog >> text=Record approval");
+await inspect(o, "lx-check-confirm");
+await o.click("dialog button:text-is('Record approval')");
+await o.waitForSelector("text=Checks on record");
+await settle(o);
+await inspect(o, "lx-check-recorded");
+check(
+  /Fake Reviewer, Lawyer, Sample Law Office/.test(await main(o)) &&
+    /Yes, the newest/.test(await main(o)),
+  "the check is on record",
+);
+check(
+  sentBodies.length === 1 &&
+    /"evidenceSha256":"[0-9a-f]{64}"/.test(sentBodies[0]) &&
+    sentBodies[0].length < 2000,
+  "only the name and fingerprint of the document are sent",
+);
+await o.click("summary:text('Is a file this document?')");
+await o.setInputFiles("#same-1-file", {
+  name: "other.png",
+  mimeType: "image/png",
+  buffer: Buffer.from("not the same"),
+});
+await sendAndWait(o, "same-1");
+check(
+  /different file/.test(await o.locator("#same-1-file-e").textContent()),
+  "another file is recognised as different",
+);
+await o.setInputFiles("#same-1-file", png);
+await sendAndWait(o, "same-1");
+await o.waitForSelector("#toast:has-text('exactly the recorded')");
+check(true, "the same file is recognised");
+
+// a newer refusal takes the place of the approval; both stay
+await o.selectOption("#check-decision", "REJECTED");
+await o.fill("#check-reviewer", "Fake Reviewer");
+await o.fill("#check-reviewerRole", "Lawyer, Sample Law Office");
+await o.fill("#check-reviewDate", ahead(-1));
+await o.setInputFiles("#check-file", png);
+await o.check("#check-independent");
+await sendAndWait(o, "check");
+await o.click("dialog button:text-is('Record it')");
+await o.waitForFunction(() =>
+  /No, replaced/.test(document.querySelector("#main").innerText),
+);
+await settle(o);
+check(
+  (await o.locator("#main .card").count()) === 2,
+  "a refusal replaces the approval and both stay on record",
+);
+
 /* ---------------------------------------------------- the same screens on a phone */
 await o.setViewportSize({ width: 360, height: 740 });
 for (const s of [
@@ -681,6 +789,8 @@ for (const s of [
   "products",
   "product",
   productHash,
+  "legal",
+  checkHash,
   "holidays",
   "statements",
   statement,

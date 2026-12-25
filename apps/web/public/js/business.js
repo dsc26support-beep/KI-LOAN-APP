@@ -132,6 +132,7 @@ export const settingsNav = (here) =>
     [
       ["business", "Your business"],
       ["products", "Loan products"],
+      ["legal", "Legal check"],
       ["security", "Security"],
     ].map(([k, t]) => {
       const a = link(k, t);
