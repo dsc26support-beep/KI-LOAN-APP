@@ -805,6 +805,61 @@ check(!o.problems.length, "lender: no script errors", o.problems.join());
 await visit(o, "home", "lx-home");
 check(/books balance/.test(await main(o)), "books balance after everything");
 
+/* ---------------------------------------------------- reminders on Today */
+const year0 = Number(ahead(0).slice(0, 4));
+check(
+  new RegExp(`holidays of ${year0} are not confirmed`).test(await main(o)) &&
+    /practice copy, so nothing is really stopped/.test(await main(o)),
+  "Today asks for the holidays of this year, and says a practice copy is not stopped",
+  await main(o),
+);
+await o.click(`#main .note a:text-is('Confirm ${year0}')`);
+await o.waitForSelector("h1:text-is('Legal check')");
+check(true, "the reminder leads to the page that fixes it");
+// a real copy with every kind of reminder: only the answer is changed, nothing is stored
+const real = (reminders) => (r) =>
+  r.fulfill({ json: { data: { practice: false, reminders }, meta: {} } });
+const reminder = (n, stopped) => ({
+  kind: "CHECK",
+  versionId: "demo-p",
+  name: `Sample loan ${n}`,
+  newest: n !== 2,
+  stopped,
+  date: ahead(stopped ? -1 : 20),
+});
+await o.route(
+  "**/api/v1/legal-reminders",
+  real([
+    {
+      kind: "HOLIDAYS",
+      year: String(year0),
+      changed: true,
+      stopped: true,
+      date: `${year0 - 1}-12-01`,
+    },
+    ...[1, 2, 3, 4].map((n) => reminder(n, n < 3)),
+  ]),
+);
+await visit(o, "home", "lx-home-reminders");
+check(
+  (await o.locator("#main .note.bad li").count()) === 4 &&
+    /ran out after/.test(await main(o)) &&
+    /is good until/.test(await main(o)) &&
+    /See 1 more/.test(await main(o)) &&
+    !/practice copy/.test(await main(o)),
+  "a real copy says what has stopped and what will stop",
+  await main(o),
+);
+await o.unroute("**/api/v1/legal-reminders");
+await o.route("**/api/v1/legal-reminders", real([]));
+await visit(o, "legal");
+await visit(o, "home");
+check(
+  !/Needs your attention/.test(await main(o)),
+  "nothing is shown when there is nothing to do",
+);
+await o.unroute("**/api/v1/legal-reminders");
+
 /* ---------------------------------------------------- a lost authenticator, on a phone (last: it ends the sign-in used above) */
 const p = await open(360);
 await visit(p, "owner", "lx-owner-signin");

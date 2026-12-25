@@ -60,6 +60,9 @@ const stateOf = (x: Loaded, today: string): State =>
         ? "EXPIRED"
         : "APPROVED";
 
+const endsSoon = (x: Loaded, today: string) =>
+  x.row.expiry_date <= addDays(today, 30);
+
 async function versionView(c: Ctx, x: Loaded) {
   const today = tarawaDate(c.now);
   const state = stateOf(x, today);
@@ -74,7 +77,7 @@ async function versionView(c: Ctx, x: Loaded) {
     termsSha256: await termsHash(x),
     state,
     expiryDate: state === "NONE" ? null : x.row.expiry_date,
-    endsSoon: state === "APPROVED" && x.row.expiry_date <= addDays(today, 30),
+    endsSoon: state === "APPROVED" && endsSoon(x, today),
   };
 }
 
@@ -124,6 +127,52 @@ export async function legalOverview(c: Ctx) {
       c.env.liveLendingEnabled === true || c.env.liveLendingEnabled === "true",
     terms: await Promise.all(rows.map((x) => versionView(c, x))),
     years: await holidayView(c),
+  };
+}
+
+/**
+ * What will soon stop new lending, or has stopped it, because a date has passed: checks with 30 days or less to go, and holiday years,
+ * from a month before they are needed. Only for terms on offer or still in use, so a product nobody can get does not nag.
+ */
+export async function legalReminders(c: Ctx) {
+  requireOwner(c);
+  const today = tarawaDate(c.now);
+  const rows = await loadVersions(
+    c.db,
+    `((p.status = 'ACTIVE' AND ${LATEST}) OR ${IN_USE})`,
+    [],
+  );
+  const checks = rows
+    .map((x) => ({ x, state: stateOf(x, today) }))
+    .filter(
+      ({ x, state }) =>
+        state === "EXPIRED" || (state === "APPROVED" && endsSoon(x, today)),
+    )
+    .map(({ x, state }) => ({
+      kind: "CHECK" as const,
+      versionId: x.row.id,
+      name: x.row.name,
+      newest: x.row.version === x.row.latest,
+      stopped: state === "EXPIRED",
+      date: x.row.expiry_date,
+    }))
+    .sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+  const month = today.slice(5, 7);
+  const years = rows.length ? await holidayView(c) : [];
+  const holidays = years
+    .filter((y) => y.state !== "CONFIRMED" && (y.needed || month === "11"))
+    .map((y) => ({
+      kind: "HOLIDAYS" as const,
+      year: y.year,
+      changed: y.state === "CHANGED",
+      stopped: y.needed,
+      date: `${Number(y.year) - 1}-12-01`,
+    }));
+  return {
+    practice: isMadeUp(c) === 1,
+    reminders: [...holidays, ...checks].sort(
+      (a, b) => Number(b.stopped) - Number(a.stopped),
+    ),
   };
 }
 

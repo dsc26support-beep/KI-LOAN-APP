@@ -107,6 +107,11 @@ async function life(db: Db) {
     });
   expect((await apply()).status).toBe(200);
 
+  expect((await call(app, o, "GET", "/legal-reminders")).data).toEqual({
+    practice: false,
+    reminders: [],
+  });
+
   // a later refusal takes the approval back at once, and both stay on record
   expect((await review(app, o, v, { decision: "REJECTED" })).status).toBe(200);
   expect((await apply()).error?.code).toBe("RELEASE_GATE_CLOSED");
@@ -328,6 +333,129 @@ describe("confirming the public holidays", () => {
     await expect(db.run("DELETE FROM holiday_confirmations")).rejects.toThrow(
       /immutable/,
     );
+  });
+});
+
+describe("reminders on the Today page", () => {
+  const remind = async (app: App, o: Sess) =>
+    (await call(app, o, "GET", "/legal-reminders")).data as {
+      practice: boolean;
+      reminders: Record<string, unknown>[];
+    };
+  /** One product on offer, checked until 1 December 2027, with both holiday years confirmed. The seeded sample is made up, so off. */
+  async function open() {
+    const db = memoryDb();
+    const s = await setUp(db);
+    await db.run("UPDATE products SET status = 'RETIRED'");
+    await db.run("UPDATE products SET status = 'ACTIVE' WHERE id = ?", [s.id]);
+    await review(s.app, s.o, s.v);
+    await calendar(s.app, s.o);
+    return { db, ...s };
+  }
+  /** A new sign-in at a later moment, as old ones have ended by then. */
+  async function later(s: Awaited<ReturnType<typeof open>>, now: string) {
+    s.clock.now = now;
+    await s.db.run(
+      "UPDATE sessions SET expires_at = '2099-01-01T00:00:00.000Z', absolute_expires_at = '2099-01-01T00:00:00.000Z'",
+    );
+    return remind(s.app, s.o);
+  }
+
+  it("says nothing while everything is in order", async () => {
+    const s = await open();
+    expect(await remind(s.app, s.o)).toEqual({
+      practice: false,
+      reminders: [],
+    });
+  });
+
+  it("warns 30 days before a check runs out, and says so once it has", async () => {
+    const s = await open();
+    const checks = async (now: string) =>
+      (await later(s, now)).reminders.filter((r) => r.kind === "CHECK");
+    expect(await checks("2027-10-31T01:00:00.000Z")).toEqual([]);
+    const soon = {
+      kind: "CHECK",
+      versionId: s.v,
+      name: "School fees loan",
+      newest: true,
+      stopped: false,
+      date: "2027-12-01",
+    };
+    expect(await checks("2027-11-01T01:00:00.000Z")).toEqual([soon]);
+    // the last good day in Tarawa, then the next
+    expect(await checks("2027-12-01T01:00:00.000Z")).toEqual([soon]);
+    expect(await checks("2027-12-01T13:00:00.000Z")).toEqual([
+      { ...soon, stopped: true },
+    ]);
+  });
+
+  it("asks for next year's holidays in November, a month before they are needed", async () => {
+    const s = await open();
+    const years = async (now: string) =>
+      (await later(s, now)).reminders
+        .filter((r) => r.kind === "HOLIDAYS")
+        .map((r) => [r.year, r.stopped, r.date]);
+    expect(await years("2027-10-31T01:00:00.000Z")).toEqual([]);
+    expect(await years("2027-11-01T01:00:00.000Z")).toEqual([
+      ["2028", false, "2027-12-01"],
+    ]);
+    expect(await years("2027-12-01T01:00:00.000Z")).toEqual([
+      ["2028", true, "2027-12-01"],
+    ]);
+  });
+
+  it("asks again when a holiday is added to a confirmed year", async () => {
+    const s = await open();
+    await holiday(s.app, s.o, "2027-07-12");
+    expect((await remind(s.app, s.o)).reminders).toMatchObject([
+      { kind: "HOLIDAYS", year: "2027", changed: true, stopped: true },
+    ]);
+  });
+
+  it("does not nag about a product that is neither offered nor in use", async () => {
+    const s = await open();
+    await s.db.run("UPDATE products SET status = 'RETIRED'");
+    await holiday(s.app, s.o, "2027-07-12");
+    expect((await remind(s.app, s.o)).reminders).toEqual([]);
+  });
+
+  it("still warns about earlier terms that a sent application depends on", async () => {
+    const s = await open();
+    const made = await call(s.app, s.b, "POST", "/applications", {
+      productVersionId: s.v,
+      requestedCents: 10_000,
+    });
+    expect(
+      (
+        await call(
+          s.app,
+          s.b,
+          "POST",
+          `/applications/${made.data.applicationId}/submit`,
+          { expectedVersion: 1 },
+        )
+      ).status,
+    ).toBe(200);
+    await call(s.app, s.o, "POST", `/products/${s.id}/change`, {
+      ...TERMS,
+      graceDays: 5,
+      expectedVersion: 1,
+    });
+    await review(s.app, s.o, s.v, { expiryDate: "2026-12-20" });
+    expect((await remind(s.app, s.o)).reminders).toMatchObject([
+      { versionId: s.v, newest: false, stopped: false, date: "2026-12-20" },
+    ]);
+  });
+
+  it("is for the lender only, and says when a copy is for practice", async () => {
+    const db = memoryDb();
+    const { app, o, b } = await setUp(db, {
+      appEnv: "demo",
+      liveLendingEnabled: false,
+    });
+    expect((await call(app, b, "GET", "/legal-reminders")).status).toBe(403);
+    expect((await remind(app, o)).practice).toBe(true);
   });
 });
 
