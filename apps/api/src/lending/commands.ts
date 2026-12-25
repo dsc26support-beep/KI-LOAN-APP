@@ -24,6 +24,7 @@ import {
   loadProductVersion,
   loadRatePlan,
 } from "./load";
+import { requireOffered } from "./products";
 
 export interface Actor {
   userId: string;
@@ -201,6 +202,7 @@ export async function submitApplication(
       if (app.status !== "DRAFT")
         throw new AppError(409, "BAD_STATE", "Only a draft can be submitted");
       await requireGate(c, app.product_version_id);
+      await requireOffered(c.db, app.product_version_id);
       const pv = (await loadProductVersion(c.db, app.product_version_id))!;
       if (
         app.requested_cents < pv.min_cents ||

@@ -1,39 +1,38 @@
-# handoff: "Your business" page
-updated: 2026-12-24 | branch: claude/your-business | PR 6 draft (base claude/custom-schedules), PR 5 draft; neither merged
+# handoff: loan products screen
+updated: 2026-12-25 | branch: claude/loan-products (from main, which has PRs 5 and 6) | PR 7 draft (base main), not merged
 
 ## goal
-Loan-management PWA for a small lender in South Tarawa. This round: lender sets own name, logo, colour, contact details, payment instructions. Fake data only.
+Loan-management PWA for a small lender in South Tarawa. This round: lender sets up own loan products and fees. Fake data only.
 
 ## next-steps
-1. GitHub checks: all 3 passed on 93aea62 (first run failed on a test fault, fixed: same borrower signed in twice within a minute).
-2. Owner was asked "merge PR 5 and PR 6?"; awaiting answer. PR 5 first, then retarget PR 6 to main.
-3. After that, in recommended order: loan products and fees screen; own wording and Kiribati language; feature switches; staff sign-ins; setup script for a new lender's copy.
+1. GitHub: all 3 checks passed on the last code commit; later commits only touch this file.
+2. Owner was asked "merge the loan products PR (7) into main?"; awaiting answer. Merge only on their yes.
+3. After that, in recommended order: own wording and Kiribati language; feature switches; staff sign-ins; setup script for a new lender's copy.
 
 ## state
-- done: migration 0022 (append-only versions, logos in D1); `apps/api/src/{profile,logo}.ts`; routes `/business-profile`, `/logo/<sha>`, `/manifest`
-- done: `js/business.js` (page, branding), `js/brand.js` (contrast); Settings has tabs Your business / Security
-- done: shown on top bar, sign-in, account, pay, receipts, PDF exports, home-screen manifest; new agreements freeze lender name/address/phone
-- done: tsc clean; vitest 494; `e2e` 445; `e2e:lender` 532
-- done: hosted demo has 0022 and the new code; hosted check passed; private preview artifact updated
-- unverified: saving on the hosted demo; installing to a real home screen; any browser but Chromium; real phones
+- done: migration 0023 (terms immutable, products.row_version, status = offered or not); `apps/api/src/lending/products.ts`; routes `/products`, `/:id`, `/:id/{change,offer,stop}`
+- done: `js/products.js` (pages, shared term rows), `js/terms.js` (sums, words); Settings tab "Loan products"; borrower sees cost before applying
+- done: tsc clean; vitest 509; `e2e` 447; `e2e:lender` 625
+- done: hosted demo has 0023 and the new code; hosted check passed incl. product pages; private preview artifact updated
+- unverified: adding or changing a product on the hosted demo (done only on local copies)
+- unverified: any browser but Chromium; real phones
 
 ## decisions
-- One copy per lender (own address, database, keys); no shared multi-lender app.
-- Payment instructions only for signed-in people; name, logo, contact public. Borrowers see the date they last changed.
-- Colour never refused, only darkened/lightened to 4.5:1.
-- Logo redrawn on device to 256x256 PNG, stripped again on server; D1 because R2 is not enabled.
-- LIVE_LENDING_ENABLED stays false. Rates and fees are unverified fixtures.
+- WHY versioned: a borrower must keep the terms they applied under or signed. A change makes a new version; sent applications and loans keep theirs; drafts on old terms must be restarted.
+- Demo/test copies always make synthetic terms, other copies always real ones that wait for a compliance review.
+- 50%/fortnight and $1,000,000 are typing-mistake limits, not legal ones.
+- LIVE_LENDING_ENABLED stays false. Demo rates and fees are unverified fixtures.
 
 ## gotchas
-- `/business/...` was already income and costs; the profile lives at `/business-profile`.
+- No screen or API records a compliance review or confirms the holiday calendar, so a real product cannot be opened yet (told the owner).
+- `defineFee` refuses once anybody has applied under the version (PRODUCT_IN_USE).
+- products inserted by SQL default to DRAFT (hidden); seeds must set status ACTIVE.
 - One text code per phone per minute: never sign the same borrower in twice in a browser walk.
-- Hosted demo shows the standard name until the owner saves their own.
 - Never finish the authenticator replacement on the hosted demo.
 - `npm run web:version` after any change in apps/web/public; new JS files must be listed in sw.js.
-- Hosted deploy: Cloudflare API via a temporary D1, keep_bindings secret_text, delete the temporary D1; migrations first.
-- `hosted:check` needs the gitignored .hosted/sign-in.json, lost with the container.
+- Hosted deploy: migration first, then Cloudflare API via a temporary D1, keep_bindings secret_text, delete the temporary D1.
 
 ## open-questions
-- Owner: merge PR 5 and PR 6? What next?
+- Owner: merge the loan products PR? What next?
 - Owner, optional: branch protection on main; delete leftover branch claude/tests-must-fail.
 - Accountant: unrecorded interest at write-off; calendar fiscal year.

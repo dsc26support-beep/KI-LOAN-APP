@@ -131,6 +131,7 @@ export const settingsNav = (here) =>
     { class: "tabs", "aria-label": "Settings" },
     [
       ["business", "Your business"],
+      ["products", "Loan products"],
       ["security", "Security"],
     ].map(([k, t]) => {
       const a = link(k, t);

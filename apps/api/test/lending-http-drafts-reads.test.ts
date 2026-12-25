@@ -200,7 +200,13 @@ describe("read routes over HTTP", () => {
       ["pv-real", false],
     ]);
     expect(ov[0]!.synthetic).toBe(true);
-    expect(JSON.stringify(bv)).not.toMatch(/rate|bps/i); // no rate internals in the catalogue
+    // the borrower sees what the loan costs before applying, but nothing about the safety lock
+    expect(bv[0]).toMatchObject({
+      bands: [{ rateBps: 1250 }, { rateBps: 500 }],
+      graceDays: 3,
+      fees: [],
+    });
+    expect(JSON.stringify(bv)).not.toMatch(/synthetic"|blockedBy|review/i);
     const { app: prod } = mkApp(db, PROD);
     expect(
       (await call(prod, await sessionFor(db, "u1"), "GET", "/product-versions"))

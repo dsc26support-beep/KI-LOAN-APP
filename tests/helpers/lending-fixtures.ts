@@ -71,7 +71,7 @@ export async function seedShared(db: Db) {
     "INSERT INTO financial_accounts(id,label,account_type,ledger_account_id,created_at) VALUES ('fa1','Test mobile wallet','MOBILE','acc-1000','t')",
   );
   await db.run(
-    "INSERT INTO products(id,code,name,created_at) VALUES ('p1','SYN','Synthetic fixture','t')",
+    "INSERT INTO products(id,code,name,status,created_at) VALUES ('p1','SYN','Synthetic fixture','ACTIVE','t'),('p2','REAL','Unreviewed real product','ACTIVE','t')",
   );
   await db.run(
     "INSERT INTO product_versions(id,product_id,version,synthetic,duration_unit,min_cents,max_cents,effective_date,created_at) VALUES ('pv1','p1',1,1,'FORTNIGHT',10000,500000,'2026-12-01','t')",
@@ -81,7 +81,7 @@ export async function seedShared(db: Db) {
   );
   // a REAL (non-synthetic) product version with no compliance review, never active
   await db.run(
-    "INSERT INTO product_versions(id,product_id,version,synthetic,duration_unit,min_cents,max_cents,effective_date,created_at) VALUES ('pv-real','p1',2,0,'FORTNIGHT',10000,500000,'2026-12-01','t')",
+    "INSERT INTO product_versions(id,product_id,version,synthetic,duration_unit,min_cents,max_cents,effective_date,created_at) VALUES ('pv-real','p2',1,0,'FORTNIGHT',10000,500000,'2026-12-01','t')",
   );
   await db.run(
     "INSERT INTO rate_bands(id,product_version_id,ordinal,start_fortnight,end_fortnight,rate_bps) VALUES ('rb3','pv-real',1,1,NULL,100)",

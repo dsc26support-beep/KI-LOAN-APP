@@ -22,6 +22,7 @@ import {
   opener,
   uploader,
 } from "./kit.js";
+import { productView, productsView, termRows } from "./products.js";
 import { changeDialog, evenDialog } from "./schedule.js";
 import { sessionsPanel } from "./sessions.js";
 import {
@@ -932,6 +933,7 @@ export const ownerViews = {
       title(`Application from ${a.borrowerName}`),
       facts([
         ["Amount asked for", money(a.requestedCents), true],
+        a.product && ["Loan type", a.product.name],
         ["Status", status(a.status)],
         ["Submitted", stamp(a.submittedAt)],
         who && [
@@ -949,6 +951,17 @@ export const ownerViews = {
         note(
           "wait",
           h("p", {}, "Check this person's identity before you can approve."),
+        ),
+      a.product &&
+        more(
+          "Terms this was asked for under",
+          !a.product.current &&
+            h(
+              "p",
+              {},
+              "You have changed or stopped this loan type since. This application keeps the terms below.",
+            ),
+          facts(termRows(a.product)),
         ),
       a.loanId &&
         h(
@@ -1877,6 +1890,8 @@ export const ownerViews = {
   },
 
   business: businessView,
+  products: productsView,
+  product: productView,
 
   async security() {
     return [

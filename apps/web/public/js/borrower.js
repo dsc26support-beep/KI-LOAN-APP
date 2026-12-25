@@ -2,6 +2,7 @@ import { get, post, session, today, upload } from "./api.js";
 import { go, reload } from "./app.js";
 import { business, contactSlot, payInstructions } from "./business.js";
 import { loadDraft, purgeDrafts, saveDraft } from "./drafts.js";
+import { costExample, termRows } from "./products.js";
 import { sessionsPanel } from "./sessions.js";
 import {
   accountOptions,
@@ -509,6 +510,17 @@ export const borrowerViews = {
         : "",
     );
     let timer;
+    const terms = h("div", { class: "note" });
+    const drawTerms = (id, cents) => {
+      const p = products.find((x) => x.id === id);
+      const fits = cents >= p.minCents && cents <= p.maxCents;
+      terms.replaceChildren(
+        h("h2", {}, p.name),
+        facts(termRows(p)),
+        h("p", { class: "hint" }, costExample(p, fits ? cents : p.minCents)),
+      );
+    };
+    drawTerms(chosen.id, parseMoney(local?.amount ?? ""));
     const f = form({
       id: "apply",
       fields: [
@@ -541,7 +553,12 @@ export const borrowerViews = {
         },
         "Discard",
       ),
+      extra: terms,
       oninput: () => {
+        drawTerms(
+          f.elements.productVersionId.value,
+          parseMoney(f.elements.requestedCents.value),
+        );
         clearTimeout(timer);
         timer = setTimeout(async () => {
           const ok = await saveDraft(session.userId, {
@@ -564,7 +581,10 @@ export const borrowerViews = {
         // the id covers the content, so an edited draft never collides with one already sent
         const r = await post(
           "/applications",
-          { ...v, clientDraftId: `${draftId}.${v.requestedCents}` },
+          {
+            ...v,
+            clientDraftId: `${draftId}.${v.requestedCents}.${p.id.slice(-8)}`,
+          },
           key,
         );
         clearTimeout(timer);
@@ -596,15 +616,33 @@ export const borrowerViews = {
       reload();
     };
     const open = OPEN_APPS.includes(a.status);
+    const stale = a.status === "DRAFT" && a.product && !a.product.current;
     return [
       title("Your application"),
       facts([
         ["Amount asked for", money(a.requestedCents), true],
+        a.product && ["Loan type", a.product.name],
         ["Status", status(a.status)],
         ["Started", stamp(a.createdAt)],
         a.submittedAt && ["Submitted", stamp(a.submittedAt)],
       ]),
+      stale &&
+        note(
+          "wait",
+          h(
+            "p",
+            {},
+            "The lender has changed this loan type or stopped offering it, so this application cannot be sent. Withdraw it and start a new one.",
+          ),
+        ),
+      a.product &&
+        section(
+          "Terms",
+          facts(termRows(a.product)),
+          h("p", { class: "hint" }, costExample(a.product, a.requestedCents)),
+        ),
       a.status === "DRAFT" &&
+        !stale &&
         h(
           "p",
           {},
@@ -626,6 +664,7 @@ export const borrowerViews = {
         "div",
         { class: "actions" },
         a.status === "DRAFT" &&
+          !stale &&
           actionButton(
             "Submit application",
             act("submit", "Application submitted"),

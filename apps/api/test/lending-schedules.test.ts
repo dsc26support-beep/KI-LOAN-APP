@@ -10,6 +10,7 @@ import {
   createSchedule,
   getSchedule,
 } from "../src/lending/schedules";
+import { defineFee } from "../src/lending/fees";
 import { closeLoan, reversePayment } from "../src/lending/settlement";
 import {
   PROD,
@@ -585,11 +586,16 @@ describe("schedules and late fees on real D1 (miniflare)", () => {
   beforeAll(async () => {
     ctx = await realD1();
     await seedShared(ctx.db);
+    await defineFee(owner(ctx.db), {
+      productVersionId: "pv1",
+      feeType: "LATE_PAYMENT",
+      amountCents: 1_000,
+    });
   }, 60_000);
   afterAll(async () => ctx?.dispose());
   it("schedule, partial pay, late fees for the overdue instalments, supersede", async () => {
     const db = ctx.db;
-    const { loanId } = await feeLoan(db);
+    const { loanId } = await fundedLoan(db, "1");
     await sched3(db, loanId);
     await pay(db, loanId, 30_000, "D1-S-1");
     expect((await view(db, loanId)).instalments[0]).toMatchObject({

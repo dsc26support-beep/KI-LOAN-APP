@@ -63,7 +63,6 @@ import {
   getLoan,
   listApplications,
   listLoans,
-  listProductVersions,
   withdrawApplication,
 } from "./applications";
 import { listClaims, requestClaimCorrection } from "./claims";
@@ -85,6 +84,14 @@ import {
   loanActivity,
   setBorrowerVerification,
 } from "./portal";
+import {
+  changeProduct,
+  createProduct,
+  getProduct,
+  listProductVersions,
+  listProducts,
+  setProductOffered,
+} from "./products";
 import {
   addHoliday,
   assessLateFees,
@@ -196,6 +203,53 @@ const ROUTES: Route[] = [
     pattern: "/product-versions",
     who: "ANY",
     handle: ({ c }) => listProductVersions(c),
+  },
+  {
+    method: "GET",
+    pattern: "/products",
+    who: "OWNER",
+    handle: ({ c }) => listProducts(c),
+  },
+  {
+    method: "GET",
+    pattern: "/products/:id",
+    who: "OWNER",
+    handle: ({ c, id }) => getProduct(c, id),
+  },
+  {
+    method: "POST",
+    pattern: "/products",
+    who: "OWNER",
+    handle: async ({ c, b }) => out(await createProduct(c, await b())),
+  },
+  {
+    method: "POST",
+    pattern: "/products/:id/change",
+    who: "OWNER",
+    handle: async ({ c, id, b }) => out(await changeProduct(c, id, await b())),
+  },
+  {
+    method: "POST",
+    pattern: "/products/:id/offer",
+    who: "OWNER",
+    handle: async ({ c, id, b }) =>
+      out(
+        await setProductOffered(c, id, true, int(await b(), "expectedVersion")),
+      ),
+  },
+  {
+    method: "POST",
+    pattern: "/products/:id/stop",
+    who: "OWNER",
+    handle: async ({ c, id, b }) =>
+      out(
+        await setProductOffered(
+          c,
+          id,
+          false,
+          int(await b(), "expectedVersion"),
+        ),
+      ),
   },
   {
     method: "GET",
@@ -1119,13 +1173,14 @@ function matchPattern(pattern: string, path: string): string | null {
 
 /** Paths this module owns. Anything else is not a lending route. */
 export const isLendingPath = (path: string) =>
-  /^\/(loans|payments|payment-claims|applications|agreements|tranches|product-versions|business|bank|periods|financial-accounts|year-end|borrowers)\//.test(
+  /^\/(loans|payments|payment-claims|applications|agreements|tranches|products|product-versions|business|bank|periods|financial-accounts|year-end|borrowers)\//.test(
     path,
   ) ||
   [
     "/holidays",
     "/loans",
     "/applications",
+    "/products",
     "/product-versions",
     "/periods",
     "/financial-accounts",

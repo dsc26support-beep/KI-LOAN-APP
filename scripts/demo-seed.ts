@@ -186,7 +186,7 @@ export async function seedDemo(i: {
   });
 
   await db.run(
-    "INSERT INTO products(id,code,name,created_at) VALUES ('demo-p','DEMO','Sample short loan',?)",
+    "INSERT INTO products(id,code,name,status,created_at) VALUES ('demo-p','DEMO','Sample short loan','ACTIVE',?)",
     [now],
   );
   await db.run(
