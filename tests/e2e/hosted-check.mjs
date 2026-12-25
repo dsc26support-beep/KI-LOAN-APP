@@ -92,6 +92,8 @@ for (const s of [
   "holidays",
   "year-2026",
   "business",
+  "products",
+  "product-demo-p",
   "security",
   "home",
 ]) {
