@@ -5,8 +5,8 @@ updated: 2026-12-25 | branch: claude/loan-products (from main, which has PRs 5 a
 Loan-management PWA for a small lender in South Tarawa. This round: lender sets up own loan products and fees. Fake data only.
 
 ## next-steps
-1. GitHub: all 3 checks passed on bf1c7ca; confirm them on the newest commit (hosted check + this file only).
-2. Merge only when the owner asks.
+1. GitHub: all 3 checks passed on the last code commit; later commits only touch this file.
+2. Owner was asked "merge the loan products PR (7) into main?"; awaiting answer. Merge only on their yes.
 3. After that, in recommended order: own wording and Kiribati language; feature switches; staff sign-ins; setup script for a new lender's copy.
 
 ## state
@@ -18,13 +18,13 @@ Loan-management PWA for a small lender in South Tarawa. This round: lender sets 
 - unverified: any browser but Chromium; real phones
 
 ## decisions
-- A change makes a new version; sent applications and loans keep theirs; drafts on old terms must be restarted.
+- WHY versioned: a borrower must keep the terms they applied under or signed. A change makes a new version; sent applications and loans keep theirs; drafts on old terms must be restarted.
 - Demo/test copies always make synthetic terms, other copies always real ones that wait for a compliance review.
 - 50%/fortnight and $1,000,000 are typing-mistake limits, not legal ones.
 - LIVE_LENDING_ENABLED stays false. Demo rates and fees are unverified fixtures.
 
 ## gotchas
-- No screen or API records a compliance review or confirms the holiday calendar.
+- No screen or API records a compliance review or confirms the holiday calendar, so a real product cannot be opened yet (told the owner).
 - `defineFee` refuses once anybody has applied under the version (PRODUCT_IN_USE).
 - products inserted by SQL default to DRAFT (hidden); seeds must set status ACTIVE.
 - One text code per phone per minute: never sign the same borrower in twice in a browser walk.
