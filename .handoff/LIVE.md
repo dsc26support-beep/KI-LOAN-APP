@@ -1,13 +1,21 @@
-# handoff: loan products screen
-updated: 2026-12-25 | branch: claude/loan-products (from main, which has PRs 5 and 6) | PR 7 draft (base main), not merged
+# handoff: setup script for a new lender's copy
+updated: 2026-12-25 | branch: claude/project-thread-uq0sft (from main, which has PR 7) | draft PR, not merged
+
+## this round
+- done: `npm run lender` (`scripts/new-lender.ts`): dry-run, prepare, owner, finish; guide `docs/new-lender.md`; tsc clean; vitest 517
+- done: full local run of a made-up copy (real prompts, import into local D1, sign-in over HTTP on wrangler dev)
+- unverified: every Cloudflare command in the guide (rehearsed with --local / --dry-run only)
+- gap told in the guide: no way to recover a locked-out owner on a hosted D1; no backup routine
+- shared now: `scripts/d1-export.ts` (also used by hosted:prepare), `scripts/terminal-io.ts` (also used by operator)
+
+# previous round: loan products screen (PR 7, merged)
 
 ## goal
 Loan-management PWA for a small lender in South Tarawa. This round: lender sets up own loan products and fees. Fake data only.
 
 ## next-steps
-1. GitHub: all 3 checks passed on the last code commit; later commits only touch this file.
-2. Owner was asked "merge the loan products PR (7) into main?"; awaiting answer. Merge only on their yes.
-3. After that, in recommended order: own wording and Kiribati language; feature switches; staff sign-ins; setup script for a new lender's copy.
+1. Owner reviews the setup script PR. Merge only on their yes.
+2. Then, in recommended order: own wording and Kiribati language; feature switches; staff sign-ins.
 
 ## state
 - done: migration 0023 (terms immutable, products.row_version, status = offered or not); `apps/api/src/lending/products.ts`; routes `/products`, `/:id`, `/:id/{change,offer,stop}`
@@ -33,6 +41,6 @@ Loan-management PWA for a small lender in South Tarawa. This round: lender sets 
 - Hosted deploy: migration first, then Cloudflare API via a temporary D1, keep_bindings secret_text, delete the temporary D1.
 
 ## open-questions
-- Owner: merge the loan products PR? What next?
+- Owner: what next?
 - Owner, optional: branch protection on main; delete leftover branch claude/tests-must-fail.
 - Accountant: unrecorded interest at write-off; calendar fiscal year.
