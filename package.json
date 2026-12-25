@@ -11,6 +11,7 @@
     "test": "vitest run",
     "check": "npm run typecheck && npm run test",
     "operator": "tsx scripts/operator.ts",
+    "backup": "tsx scripts/backup.ts",
     "demo": "tsx scripts/demo-server.ts",
     "demo:code": "tsx scripts/demo-server.ts code",
     "e2e": "tsx tests/e2e/walk.mjs",
