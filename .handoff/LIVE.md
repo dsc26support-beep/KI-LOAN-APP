@@ -1,14 +1,14 @@
 # handoff: legal check screen
-updated: 2026-12-25 | branch: claude/legal-check (from main, which has PR 7) | PR 11 draft (base main), not merged
+updated: 2026-12-25 | PR 11 MERGED into main (9be44f6), checks green on main | branch claude/legal-check is finished: start new work from main
 
 ## goal
 Loan-management PWA for a small lender in South Tarawa. This round: lender records legal checks of rates and fees, confirms public holidays. Fake data only.
 
 ## next-steps
-1. Owner was asked "merge the legal check PR (11) into main?"; awaiting answer. Merge only on their yes. Recommended to them: 11 first, then adjust 10 to fit (WHY: 0024_legal_checks is already on the hosted demo).
+1. Owner was asked "add reminders next?" (Today page warns before a legal check runs out or a holiday year needs confirming; WHY first: a missed one stops new lending and interest). Awaiting answer.
 2. PRs 8 (new lender copy script), 9 (backups, production guide), 10 (Kiribati wording) come from OTHER project threads. Do not edit or merge without the owner's ask.
-3. Whichever of PR 10 and 11 merges second: merge main in, fix overlaps in business.js, owner.js, ui.js, sw.js, hosted-check, lender.mjs, README, traceability; rerun web:version. PR 10's migration is also numbered 0024 (0024_wording): rename it to 0025, because 0024_legal_checks is already applied on the hosted demo.
-4. Later: reminder before a check or holiday year runs out; feature switches; staff sign-ins.
+3. PR 10 now overlaps main: merge main in, fix business.js, owner.js, ui.js, sw.js, hosted-check, lender.mjs, README, traceability; rerun web:version. Rename its migration 0024_wording to 0025, because 0024_legal_checks is merged and applied on the hosted demo. Offered to the owner, not answered; its own thread may still be working on it.
+4. Later: feature switches; staff sign-ins; storing the signed document (needs R2, may cost money).
 
 ## state
 - done: migration 0024; `apps/api/src/lending/legal.ts`; `holidaysConfirmed`, `holidayYears` in `load.ts`; routes `/legal`, `/legal/:id`, `/legal/:id/reviews`, `/holidays/confirm`; `js/legal.js`
@@ -33,6 +33,6 @@ Loan-management PWA for a small lender in South Tarawa. This round: lender recor
 - After a deploy a file or two can be served old for about a minute: compare again before worrying.
 
 ## open-questions
-- Owner: merge PR 11? In which order with 8, 9, 10?
+- Owner: reminders next, or adjust PR 10? Order of 8, 9, 10?
 - Owner, optional: branch protection on main; delete leftover branch claude/tests-must-fail.
 - Accountant: unrecorded interest at write-off; calendar fiscal year.
