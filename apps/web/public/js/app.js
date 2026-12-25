@@ -1,7 +1,17 @@
 import { ApiError, get, hooks, post, session, whoAmI } from "./api.js";
 import { authViews } from "./auth.js";
-import { businessName, refreshBusiness } from "./business.js";
+import { business, businessName, refreshBusiness } from "./business.js";
 import { purgeDrafts } from "./drafts.js";
+import {
+  choiceCookie,
+  chosenLanguage,
+  pageLanguage,
+  readChoice,
+  setLanguage,
+  setPage,
+  t,
+  tMenu,
+} from "./lang.js";
 import {
   dialog,
   errorText,
@@ -77,20 +87,65 @@ function icon(d) {
   return s;
 }
 
-function drawChrome(current) {
+/** Does this copy offer Kiribati? null until the answer is here; then go by what the person picked before. */
+let offered = null;
+let current = "signin";
+let ready = false;
+/** What was picked on this device; null until it has been looked up. */
+let picked = null;
+/** The lender's own screens are always in English. */
+function pickLanguage() {
+  try {
+    picked ??= readChoice(document.cookie);
+  } catch {
+    picked = "en"; // cookies are blocked: a choice lasts until the page is closed
+  }
+  setLanguage(session.role === "OWNER" || offered === false ? "en" : picked);
+}
+async function checkLanguages() {
+  const { kiribati } = await business();
+  if (kiribati === undefined || kiribati === offered) return;
+  offered = kiribati;
+  const was = chosenLanguage();
+  pickLanguage();
+  if (was === chosenLanguage()) drawChrome(current);
+  else if (ready) render();
+}
+
+function drawChrome(screen) {
+  current = screen;
   const items = NAV[session.role] ?? [];
+  document.documentElement.lang = chosenLanguage();
+  $("skip").textContent = tMenu("Skip to content");
+  $("nav").setAttribute("aria-label", tMenu("Main"));
   document.body.dataset.role = session.role ?? "none";
   $("nav").replaceChildren(
     ...items.map(([name, label, d]) => {
       const a = link(name, "");
-      a.append(icon(d), h("span", {}, label));
+      a.append(icon(d), h("span", {}, tMenu(label)));
       if ((PARENT[current] ?? current) === name)
         a.setAttribute("aria-current", "page");
       return a;
     }),
   );
   $("nav").hidden = !items.length;
+  const other = chosenLanguage() === "gil" ? "en" : "gil";
   $("user").replaceChildren(
+    ...[
+      (offered ?? chosenLanguage() === "gil") &&
+        session.role !== "OWNER" &&
+        h(
+          "button",
+          {
+            type: "button",
+            id: "language",
+            class: "plain small",
+            lang: other,
+            onclick: () => switchLanguage(other),
+          },
+          other === "gil" ? "Kiribati" : "English",
+        ),
+    ].filter(Boolean),
     ...(session.role
       ? [
           session.role === "OWNER" &&
@@ -98,11 +153,76 @@ function drawChrome(current) {
           h(
             "button",
             { type: "button", class: "plain small", onclick: signOut },
-            "Sign out",
+            tMenu("Sign out"),
           ),
         ].filter(Boolean)
       : []),
   );
+}
+
+/** Says that the translation is a draft, or that the open screen has none. In both languages, so nobody can miss it. */
+function drawDraftNote() {
+  const on = chosenLanguage() === "gil";
+  const here = pageLanguage() === "gil";
+  $("draft").hidden = !on;
+  $("draft").replaceChildren(
+    ...(on
+      ? [
+          tMenu(
+            here
+              ? "Draft translation, not checked yet."
+              : "This page is in English only for now.",
+          ),
+          " ",
+          h(
+            "span",
+            { lang: "en" },
+            here
+              ? "Draft translation, not checked yet. If unclear, use English."
+              : "This page is in English only for now.",
+          ),
+        ]
+      : []),
+  );
+}
+
+/**
+ * Shows a second step (such as entering a code) in place of the first on the same screen, so Back never re-sends a text message.
+ * `make` gives the nodes; it is kept so the step can be drawn again in another language.
+ */
+let step = null;
+export function showStep(make) {
+  step = make;
+  $("main").lang = pageLanguage();
+  $("main").replaceChildren(...[make()].flat(9).filter(Boolean));
+  $("main").querySelector("h1")?.focus();
+}
+
+/** Draws the open screen again in the other language, with everything already filled in still there. */
+async function switchLanguage(language) {
+  const main = $("main");
+  // a form that is being sent finishes first
+  if (main.querySelector("form button:disabled")) return;
+  const before = [...main.querySelectorAll("form")];
+  picked = language;
+  try {
+    document.cookie = choiceCookie(language);
+  } catch {
+    /* as above */
+  }
+  if (step) {
+    pickLanguage();
+    setPage("signin");
+    drawChrome("signin");
+    drawDraftNote();
+    drawConnection();
+    showStep(step);
+  } else await render();
+  for (const old of before) {
+    const now = document.getElementById(old.id);
+    if (now && now !== old) now.takeOver?.(old);
+  }
+  $("language")?.focus();
 }
 
 export function go(hash) {
@@ -113,19 +233,23 @@ export const reload = () => render();
 
 async function render() {
   const mine = ++turn;
+  step = null;
   const raw = location.hash.slice(1);
   const cut = raw.indexOf("-");
   let name = cut < 0 ? raw : raw.slice(0, cut);
   const id = cut < 0 ? "" : raw.slice(cut + 1);
   if (!Object.hasOwn(views, name)) name = session.role ? "home" : "signin";
   const main = $("main");
+  pickLanguage();
+  setPage(name);
   drawChrome(name);
+  drawDraftNote();
   main.setAttribute("aria-busy", "true");
   // only shown when the answer is slow, so fast screens do not flicker
   const slow = setTimeout(() => {
     if (mine === turn)
       main.replaceChildren(
-        h("p", { class: "loading", role: "status" }, "Loading…"),
+        h("p", { class: "loading", role: "status" }, t("Loading…")),
       );
   }, 250);
   let nodes;
@@ -134,27 +258,30 @@ async function render() {
   } catch (e) {
     if (!(e instanceof ApiError)) console.error(e);
     nodes = [
-      title(e.status === 404 ? "Not found" : "This page could not be loaded"),
+      title(
+        e.status === 404 ? t("Not found") : t("This page could not be loaded"),
+      ),
       note(
         "bad",
         h(
           "p",
           {},
           e.status === 404
-            ? "This does not exist, or it is not yours to see."
+            ? t("This does not exist, or it is not yours to see.")
             : errorText(e),
         ),
       ),
       h(
         "div",
         { class: "actions" },
-        h("button", { type: "button", onclick: render }, "Try again"),
+        h("button", { type: "button", onclick: render }, t("Try again")),
       ),
     ];
   }
   clearTimeout(slow);
   if (mine !== turn) return;
   main.removeAttribute("aria-busy");
+  main.lang = pageLanguage();
   main.replaceChildren(...[nodes].flat(9).filter(Boolean));
   const head = main.querySelector("h1");
   document.title = `${head?.textContent ?? "Loans"} · ${businessName()}`;
@@ -167,7 +294,16 @@ function drawConnection() {
   const off = navigator.onLine === false;
   $("offline").hidden = !off;
   $("offline").textContent = off
-    ? `You are offline. What you see may be out of date${session.lastSync ? ` (last updated ${stamp(session.lastSync.toISOString())})` : ""}. Payments and approvals need a connection.`
+    ? tMenu(
+        "You are offline. What you see may be out of date{since}. Payments and approvals need a connection.",
+        {
+          since: session.lastSync
+            ? tMenu(" (last updated {when})", {
+                when: stamp(session.lastSync.toISOString()),
+              })
+            : "",
+        },
+      )
     : "";
 }
 
@@ -197,16 +333,18 @@ async function signOut() {
   } catch (e) {
     if (e.status !== 401) {
       dialog(
-        "You are still signed in",
+        t("You are still signed in"),
         h(
           "form",
           { method: "dialog" },
           h(
             "p",
             { role: "alert" },
-            "The server could not be reached, so your sign-in could not be ended. Try again when you are connected. If this is a shared device, do not leave it unattended.",
+            t(
+              "The server could not be reached, so your sign-in could not be ended. Try again when you are connected. If this is a shared device, do not leave it unattended.",
+            ),
           ),
-          h("div", { class: "actions" }, h("button", {}, "OK")),
+          h("div", { class: "actions" }, h("button", {}, t("OK"))),
         ),
       );
       return;
@@ -316,10 +454,15 @@ hooks.stepUp = () =>
 /* ------------------------------------------------------------ start */
 
 export async function start() {
-  refreshBusiness();
+  pickLanguage();
+  setPage("signin");
+  drawChrome("signin");
+  drawDraftNote();
+  $("main").lang = pageLanguage();
+  refreshBusiness().then(checkLanguages);
   addEventListener("hashchange", render);
   addEventListener("online", () => {
-    refreshBusiness();
+    refreshBusiness().then(checkLanguages);
     render();
   });
   addEventListener("offline", drawConnection);
@@ -333,14 +476,16 @@ export async function start() {
     $("main").replaceChildren(
       ...title(
         e.code === "NETWORK"
-          ? "You are offline"
-          : "The service is not available",
+          ? t("You are offline")
+          : t("The service is not available"),
       ),
       h(
         "p",
         {},
         e.code === "NETWORK"
-          ? "The app is installed on this device, but your loan details are only shown when you are connected. Anything you had not finished is still saved here."
+          ? t(
+              "The app is installed on this device, but your loan details are only shown when you are connected. Anything you had not finished is still saved here.",
+            )
           : errorText(e),
       ),
       h(
@@ -349,13 +494,14 @@ export async function start() {
         h(
           "button",
           { type: "button", onclick: () => location.reload() },
-          "Try again",
+          t("Try again"),
         ),
       ),
     );
     $("nav").hidden = true;
     return;
   }
+  ready = true;
   await render();
 }
 
@@ -368,7 +514,7 @@ export async function registerWorker() {
       if (!w || !navigator.serviceWorker.controller) return;
       $("update").hidden = false;
       $("update").replaceChildren(
-        "A new version of this app is ready. ",
+        tMenu("A new version of this app is ready. "),
         h(
           "button",
           {
@@ -376,7 +522,7 @@ export async function registerWorker() {
             class: "small",
             onclick: () => w.postMessage("activate"),
           },
-          "Update now",
+          tMenu("Update now"),
         ),
       );
     };

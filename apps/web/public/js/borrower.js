@@ -2,6 +2,8 @@ import { get, post, session, today, upload } from "./api.js";
 import { go, reload } from "./app.js";
 import { business, contactSlot, payInstructions } from "./business.js";
 import { loadDraft, purgeDrafts, saveDraft } from "./drafts.js";
+import { t } from "./lang.js";
+import { own } from "./own.js";
 import { costExample, termRows } from "./products.js";
 import { sessionsPanel } from "./sessions.js";
 import {
@@ -42,9 +44,9 @@ export const loanWords = (l) =>
   l.closureStatus !== "OPEN"
     ? words(l.closureStatus)
     : l.lifecycleStatus === "PENDING_AGREEMENT"
-      ? "Agreement not accepted yet"
+      ? t("Agreement not accepted yet")
       : l.lifecycleStatus === "AWAITING_FUNDING"
-        ? "Accepted, money not sent yet"
+        ? t("Accepted, money not sent yet")
         : words(
             l.creditStatus === "CURRENT" ? l.lifecycleStatus : l.creditStatus,
           );
@@ -53,9 +55,9 @@ export const loanWords = (l) =>
 export const owed = (q) => {
   const total = Math.max(q.totalPayoffCents, 1);
   const parts = [
-    ["Loan still to repay", q.principalCents, "p"],
-    ["Interest to today", q.interestDueCents, "i"],
-    ["Fees", q.feesDueCents, "f"],
+    [t("Loan still to repay"), q.principalCents, "p"],
+    [t("Interest to today"), q.interestDueCents, "i"],
+    [t("Fees"), q.feesDueCents, "f"],
   ].filter(([, c]) => c > 0);
   const bar = h("div", { class: "bar", "aria-hidden": "true" });
   for (const [, c, cls] of parts) {
@@ -69,7 +71,7 @@ export const owed = (q) => {
     h(
       "p",
       { class: "figure" },
-      h("span", {}, "To pay off everything today"),
+      h("span", {}, t("To pay off everything today")),
       h("strong", {}, money(q.totalPayoffCents)),
     ),
     bar,
@@ -83,35 +85,35 @@ export const owed = (q) => {
     h(
       "p",
       { class: "hint" },
-      `As at ${date(q.asOf)}. ${q.accrualFrozen ? "Interest is paused while lending is switched off." : "Interest is worked out each day, so this figure changes daily."}`,
+      `${t("As at {date}.", { date: date(q.asOf) })} ${q.accrualFrozen ? t("Interest is paused while lending is switched off.") : t("Interest is worked out each day, so this figure changes daily.")}`,
     ),
   );
 };
 
 export const scheduleTable = (s) =>
   table(
-    "Repayment schedule",
+    t("Repayment schedule"),
     [
-      ["Due", (r) => date(r.dueDate)],
-      ["Principal due", (r) => money(r.plannedPrincipalCents), "num"],
-      ["Left to pay", (r) => money(r.remainingCents), "num"],
-      ["Status", (r) => status(r.status)],
+      [t("Due"), (r) => date(r.dueDate)],
+      [t("Principal due"), (r) => money(r.plannedPrincipalCents), "num"],
+      [t("Left to pay"), (r) => money(r.remainingCents), "num"],
+      [t("Status"), (r) => status(r.status)],
     ],
     s.instalments,
   );
 
 export const paymentsTable = (items, extra) =>
   table(
-    "Verified payments",
+    t("Verified payments"),
     [
-      ["Received", (p) => date(p.receivedDate)],
-      ["Amount", (p) => money(p.amountCents), "num"],
-      ["Status", (p) => status(p.status)],
-      ["Receipt", (p) => link(`receipt-${p.id}`, p.receiptNo)],
+      [t("Received"), (p) => date(p.receivedDate)],
+      [t("Amount"), (p) => money(p.amountCents), "num"],
+      [t("Status"), (p) => status(p.status)],
+      [t("Receipt"), (p) => link(`receipt-${p.id}`, p.receiptNo)],
       ...(extra ? [extra] : []),
     ],
     items,
-    "No verified payments yet.",
+    t("No verified payments yet."),
   );
 
 export async function receiptView(id) {
@@ -265,42 +267,45 @@ const CORRECT = {
   senderName: "the sender's name",
 };
 
+const toCorrect = (c) =>
+  (c.correctionFields ?? []).map((f) => t(CORRECT[f] ?? f)).join(", ");
+
 const claimsTable = (claims) =>
   table(
-    "Payments you reported",
+    t("Payments you reported"),
     [
-      ["Paid on", (c) => date(c.transferDate)],
-      ["Amount", (c) => money(c.amountCents), "num"],
-      ["Reference", (c) => c.reference],
+      [t("Paid on"), (c) => date(c.transferDate)],
+      [t("Amount"), (c) => money(c.amountCents), "num"],
+      [t("Reference"), (c) => c.reference],
       [
-        "Status",
+        t("Status"),
         (c) => [
-          status(c.status, c.successorClaimId ? "Sent again" : null),
+          status(c.status, c.successorClaimId ? t("Sent again") : null),
           c.reason &&
             !c.successorClaimId &&
             h("p", { class: "hint" }, c.reason),
           c.awaitingBorrower &&
-            link(
-              `pay-${c.id}`,
-              `Fix ${(c.correctionFields ?? []).map((f) => CORRECT[f] ?? f).join(", ")}`,
-            ),
+            link(`pay-${c.id}`, t("Fix {fields}", { fields: toCorrect(c) })),
         ],
       ],
     ],
     claims,
-    "You have not reported any payments.",
+    t("You have not reported any payments."),
   );
 
 export const borrowerViews = {
   async home() {
-    const [me, apps, { loan }] = await Promise.all([
+    const [me, apps, { loan }, { words: mine }] = await Promise.all([
       get("/profile"),
       get("/applications"),
       currentLoan(),
+      business(),
     ]);
     const app = apps.items.find((a) => OPEN_APPS.includes(a.status));
     const local = await loadDraft(session.userId);
-    const out = [title(`Mauri, ${me.fullName.split(" ")[0]}`)];
+    const out = [
+      title(`${own(mine, "greeting")}, ${me.fullName.split(" ")[0]}`),
+    ];
     if (loan) {
       const [q, sch, claims] = await Promise.all([
         quoteOf(loan),
@@ -316,13 +321,16 @@ export const borrowerViews = {
             h(
               "p",
               {},
-              `Your application was approved for up to ${money(loan.approvedCapCents)}. Read the agreement before you decide. You do not have to accept it.`,
+              t(
+                "Your application was approved for up to {amount}. Read the agreement before you decide. You do not have to accept it.",
+                { amount: money(loan.approvedCapCents) },
+              ),
             ),
           ),
           h(
             "div",
             { class: "actions" },
-            link(`loan-${loan.id}`, "Open my loan", "button"),
+            link(`loan-${loan.id}`, t("Open my loan"), "button"),
           ),
         );
       if (loan.lifecycleStatus === "AWAITING_FUNDING")
@@ -332,7 +340,9 @@ export const borrowerViews = {
             h(
               "p",
               {},
-              "You have accepted the agreement. No interest is charged until the money has been sent to you.",
+              t(
+                "You have accepted the agreement. No interest is charged until the money has been sent to you.",
+              ),
             ),
           ),
         );
@@ -343,9 +353,12 @@ export const borrowerViews = {
             h(
               "p",
               {},
-              `The lender could not confirm your ${money(c.amountCents)} payment: ${c.reason}`,
+              t(
+                "The lender could not confirm your {amount} payment: {reason}",
+                { amount: money(c.amountCents), reason: c.reason },
+              ),
             ),
-            h("p", {}, link(`pay-${c.id}`, "Correct it")),
+            h("p", {}, link(`pay-${c.id}`, t("Correct it"))),
           ),
         );
       if (sch?.overdueCount)
@@ -355,7 +368,11 @@ export const borrowerViews = {
             h(
               "p",
               {},
-              `${money(sch.overdueCents)} of your repayments is overdue. If you cannot pay, contact the lender and talk about it.`,
+              t("{amount} of your repayments is overdue.", {
+                amount: money(sch.overdueCents),
+              }),
+              " ",
+              own(mine, "overdue"),
             ),
           ),
         );
@@ -365,20 +382,24 @@ export const borrowerViews = {
           facts([
             [
               sch.nextDue.dueDate < today()
-                ? "Oldest unpaid repayment, due"
-                : "Next repayment",
+                ? t("Oldest unpaid repayment, due")
+                : t("Next repayment"),
               date(sch.nextDue.dueDate),
             ],
             [
               sch.nextDue.dueDate < today()
-                ? "Principal left to pay on it"
-                : "Principal due then",
+                ? t("Principal left to pay on it")
+                : t("Principal due then"),
               money(sch.nextDue.remainingCents),
               true,
             ],
           ]),
           sch.nextDue.dueDate >= today() &&
-            h("p", { class: "hint" }, "Interest to that date is added on top."),
+            h(
+              "p",
+              { class: "hint" },
+              t("Interest to that date is added on top."),
+            ),
         );
       if (waiting.length)
         out.push(
@@ -387,7 +408,12 @@ export const borrowerViews = {
             h(
               "p",
               {},
-              `${money(waiting.reduce((s, c) => s + c.amountCents, 0))} you reported is waiting for the lender to check. It is not taken off your balance until then.`,
+              t(
+                "{amount} you reported is waiting for the lender to check. It is not taken off your balance until then.",
+                {
+                  amount: money(waiting.reduce((s, c) => s + c.amountCents, 0)),
+                },
+              ),
             ),
           ),
         );
@@ -396,8 +422,8 @@ export const borrowerViews = {
           h(
             "div",
             { class: "actions" },
-            link("pay", "Report a payment", "button"),
-            link(`loan-${loan.id}`, "Loan details", "button plain"),
+            link("pay", t("Report a payment"), "button"),
+            link(`loan-${loan.id}`, t("Loan details"), "button plain"),
           ),
         );
       return out;
@@ -405,17 +431,19 @@ export const borrowerViews = {
     if (app)
       out.push(
         section(
-          "Your application",
+          t("Your application"),
           facts([
-            ["Amount asked for", money(app.requestedCents), true],
-            ["Status", status(app.status)],
+            [t("Amount asked for"), money(app.requestedCents), true],
+            [t("Status"), status(app.status)],
           ]),
           h(
             "div",
             { class: "actions" },
             link(
               `application-${app.id}`,
-              app.status === "DRAFT" ? "Finish and submit" : "View application",
+              app.status === "DRAFT"
+                ? t("Finish and submit")
+                : t("View application"),
               "button",
             ),
           ),
@@ -423,15 +451,19 @@ export const borrowerViews = {
       );
     else
       out.push(
-        h("p", { class: "lead" }, "You have no loan at the moment."),
+        h("p", { class: "lead" }, own(mine, "noLoan")),
         me.verificationStatus === "UNVERIFIED" &&
           note(
             "wait",
             h(
               "p",
               {},
-              "The lender still needs to check your identity. You can apply now, but nothing can be approved until that is done.",
+              t(
+                "The lender still needs to check your identity. You can apply now, but nothing can be approved until that is done.",
+              ),
             ),
+            own(mine, "identity") &&
+              h("p", { class: "lines" }, own(mine, "identity")),
           ),
         local &&
           note(
@@ -439,7 +471,10 @@ export const borrowerViews = {
             h(
               "p",
               {},
-              `You have an unfinished application on this device, saved ${stamp(new Date(local.savedAt).toISOString())}. It has not been sent.`,
+              t(
+                "You have an unfinished application on this device, saved {when}. It has not been sent.",
+                { when: stamp(new Date(local.savedAt).toISOString()) },
+              ),
             ),
           ),
         me.verificationStatus === "RESTRICTED"
@@ -448,7 +483,9 @@ export const borrowerViews = {
               h(
                 "p",
                 {},
-                "Your account cannot be used to apply. Please contact the lender.",
+                t(
+                  "Your account cannot be used to apply. Please contact the lender.",
+                ),
               ),
             )
           : h(
@@ -456,7 +493,7 @@ export const borrowerViews = {
               { class: "actions" },
               link(
                 "apply",
-                local ? "Continue my application" : "Apply for a loan",
+                local ? t("Continue my application") : t("Apply for a loan"),
                 "button",
               ),
             ),
@@ -465,17 +502,17 @@ export const borrowerViews = {
     if (past.length)
       out.push(
         section(
-          "Earlier applications",
+          t("Earlier applications"),
           table(
-            "Earlier applications",
+            t("Earlier applications"),
             [
               [
-                "Date",
+                t("Date"),
                 (a) =>
                   link(`application-${a.id}`, date(a.createdAt.slice(0, 10))),
               ],
-              ["Amount", (a) => money(a.requestedCents), "num"],
-              ["Status", (a) => status(a.status)],
+              [t("Amount"), (a) => money(a.requestedCents), "num"],
+              [t("Status"), (a) => status(a.status)],
             ],
             past,
           ),
@@ -695,16 +732,16 @@ export const borrowerViews = {
     const { items, loan } = await currentLoan();
     if (items.length === 1 && loan) return borrowerViews.loan(loan.id);
     return [
-      title("My loans"),
+      title(t("My loans")),
       table(
-        "Loans",
+        t("Loans"),
         [
-          ["Loan", (l) => link(`loan-${l.id}`, l.id)],
-          ["Approved up to", (l) => money(l.approvedCapCents), "num"],
-          ["Status", (l) => loanWords(l)],
+          [t("Loan"), (l) => link(`loan-${l.id}`, l.id)],
+          [t("Approved up to"), (l) => money(l.approvedCapCents), "num"],
+          [t("Status"), (l) => loanWords(l)],
         ],
         items,
-        "You do not have a loan yet.",
+        t("You do not have a loan yet."),
       ),
     ];
   },
@@ -719,72 +756,74 @@ export const borrowerViews = {
     ]);
     const sent = act.tranches.filter((t) => t.status !== "FAILED");
     return [
-      title("My loan"),
+      title(t("My loan")),
       q && owed(q),
       facts([
-        ["Status", loanWords(loan)],
-        ["Approved up to", money(loan.approvedCapCents)],
-        ["Sent to you so far", money(loan.disbursedCents)],
+        [t("Status"), loanWords(loan)],
+        [t("Approved up to"), money(loan.approvedCapCents)],
+        [t("Sent to you so far"), money(loan.disbursedCents)],
         loan.balances.excessCreditCents > 0 && [
-          "Paid over, held for you",
+          t("Paid over, held for you"),
           money(loan.balances.excessCreditCents),
         ],
         loan.agreement && [
-          "Agreement",
+          t("Agreement"),
           link(`agreement-${loan.agreement.id}`, words(loan.agreement.status)),
         ],
       ]),
       !loan.agreement &&
-        note("wait", h("p", {}, "The lender is preparing your agreement.")),
+        note("wait", h("p", {}, t("The lender is preparing your agreement."))),
       loan.lifecycleStatus === "ACTIVE" &&
         h(
           "div",
           { class: "actions" },
-          link("pay", "Report a payment", "button"),
+          link("pay", t("Report a payment"), "button"),
         ),
       loan.lifecycleStatus === "ACTIVE" &&
         section(
-          "Repayment schedule",
+          t("Repayment schedule"),
           sch
             ? scheduleTable(sch)
-            : h("p", {}, "The lender has not set a schedule yet."),
+            : h("p", {}, t("The lender has not set a schedule yet.")),
           sch &&
             h(
               "p",
               { class: "hint" },
-              "These amounts are the loan itself. Interest to each date is added on top.",
+              t(
+                "These amounts are the loan itself. Interest to each date is added on top.",
+              ),
             ),
         ),
-      section("Payments received", paymentsTable(act.payments)),
+      section(t("Payments received"), paymentsTable(act.payments)),
       claims.length > 0 &&
-        section("Payments you reported", claimsTable(claims)),
+        section(t("Payments you reported"), claimsTable(claims)),
       sent.length > 0 &&
         section(
-          "Money sent to you",
+          t("Money sent to you"),
           table(
-            "Money sent to you",
+            t("Money sent to you"),
             [
-              ["Date", (t) => date(t.transferDate)],
+              [t("Date"), (t) => date(t.transferDate)],
               [
-                "Amount",
+                t("Amount"),
                 (t) => money(t.disbursedCents || t.approvedCents),
                 "num",
               ],
-              ["Through", (t) => t.provider ?? "–"],
-              ["Status", (t) => status(t.status)],
+              [t("Through"), (t) => t.provider ?? "–"],
+              [t("Status"), (t) => status(t.status)],
             ],
             sent,
           ),
         ),
       q &&
         more(
-          "What would I owe on another day?",
+          t("What would I owe on another day?"),
           form({
             id: "quote",
             fields: [
-              { name: "date", label: "Date", type: "date", min: today() },
+              { name: "date", label: t("Date"), type: "date", min: today() },
             ],
-            submit: "Work it out",
+            submit: t("Work it out"),
             onsubmit: async (v) => {
               const other = await get(
                 `/loans/${id}/quote?date=${encodeURIComponent(v.date)}`,
@@ -796,7 +835,9 @@ export const borrowerViews = {
                   h(
                     "p",
                     { class: "hint" },
-                    "An estimate. It assumes you make no other payment before then.",
+                    t(
+                      "An estimate. It assumes you make no other payment before then.",
+                    ),
                   ),
                 );
             },
@@ -918,8 +959,8 @@ export const borrowerViews = {
     const { loan } = await currentLoan();
     if (!loan || loan.lifecycleStatus !== "ACTIVE")
       return [
-        title("Report a payment"),
-        h("p", { class: "empty" }, "You have no active loan to pay."),
+        title(t("Report a payment")),
+        h("p", { class: "empty" }, t("You have no active loan to pay.")),
       ];
     const [{ accounts }, claims, b] = await Promise.all([
       get("/payment-accounts"),
@@ -928,13 +969,15 @@ export const borrowerViews = {
     ]);
     if (!accounts.length)
       return [
-        title("Report a payment"),
+        title(t("Report a payment")),
         note(
           "wait",
           h(
             "p",
             {},
-            "The lender has not set up an account for payments yet. Do not send money. Contact the lender.",
+            t(
+              "The lender has not set up an account for payments yet. Do not send money. Contact the lender.",
+            ),
           ),
         ),
         contactSlot(),
@@ -944,25 +987,30 @@ export const borrowerViews = {
       : null;
     let sent = null; // the uploaded file, so a retry does not upload it twice
     return [
-      title(prior ? "Correct your payment" : "Report a payment"),
+      title(prior ? t("Correct your payment") : t("Report a payment")),
       prior
         ? note(
             "bad",
             h(
               "p",
               {},
-              `The lender asked you to fix ${(prior.correctionFields ?? []).map((f) => CORRECT[f] ?? f).join(", ")}: ${prior.reason}`,
+              t("The lender asked you to fix {fields}: {reason}", {
+                fields: toCorrect(prior),
+                reason: prior.reason,
+              }),
             ),
             h(
               "p",
               {},
-              "Do not send the money again. Only correct the details.",
+              t("Do not send the money again. Only correct the details."),
             ),
           )
         : h(
             "p",
             {},
-            "First send the money through your bank or mobile wallet. Then tell us about it here. This page does not move any money.",
+            t(
+              "First send the money through your bank or mobile wallet. Then tell us about it here. This page does not move any money.",
+            ),
           ),
       !prior && payInstructions(b),
       form({
@@ -970,53 +1018,53 @@ export const borrowerViews = {
         fields: [
           {
             name: "amountCents",
-            label: "Amount you paid",
+            label: t("Amount you paid"),
             type: "money",
             value: prior ? plainMoney(prior.amountCents) : "",
           },
           {
             name: "transferDate",
-            label: "Date you paid",
+            label: t("Date you paid"),
             type: "date",
             max: today(),
             value: prior?.transferDate ?? today(),
           },
           {
             name: "accountId",
-            label: "Account you paid into",
+            label: t("Account you paid into"),
             options: accountOptions(accounts),
             value: prior?.accountId,
           },
           {
             name: "provider",
-            label: "How you paid",
-            hint: "Your bank or wallet, for example the name of the app",
+            label: t("How you paid"),
+            hint: t("Your bank or wallet, for example the name of the app"),
             maxlength: 64,
             value: prior?.provider ?? "",
           },
           {
             name: "reference",
-            label: "Transaction reference",
-            hint: "The number on your receipt",
+            label: t("Transaction reference"),
+            hint: t("The number on your receipt"),
             maxlength: 128,
             value: prior?.reference ?? "",
           },
           {
             name: "senderName",
-            label: "Name on the sending account",
+            label: t("Name on the sending account"),
             optional: true,
             maxlength: 128,
-            hint: "Only if somebody else paid for you",
+            hint: t("Only if somebody else paid for you"),
           },
           {
             name: "evidence",
-            label: "Photo or PDF of the receipt",
+            label: t("Photo or PDF of the receipt"),
             type: "file",
             accept: "image/png,image/jpeg,image/webp,application/pdf",
-            hint: "Up to 5 MB",
+            hint: t("Up to 5 MB"),
           },
         ],
-        submit: "Send to the lender",
+        submit: t("Send to the lender"),
         onsubmit: async ({ evidence, ...v }, key) => {
           const tag = `${evidence.name}|${evidence.size}|${evidence.lastModified}`;
           if (sent?.tag !== tag) {
@@ -1032,7 +1080,7 @@ export const borrowerViews = {
             },
             key,
           );
-          toast("Sent. The lender will check it.");
+          toast(own(b.words, "thanks"));
           go(`loan-${loan.id}`);
         },
       }),
@@ -1042,64 +1090,64 @@ export const borrowerViews = {
   async account() {
     const me = await get("/profile");
     return [
-      title("Account"),
+      title(t("Account")),
       facts([
-        ["Name", me.fullName],
-        ["Borrower number", me.publicId],
-        ["Mobile", me.phoneMasked],
+        [t("Name"), me.fullName],
+        [t("Borrower number"), me.publicId],
+        [t("Mobile"), me.phoneMasked],
         [
-          "Identity",
+          t("Identity"),
           status(
             me.verificationStatus,
-            me.verificationStatus === "VERIFIED" ? "Checked" : null,
+            me.verificationStatus === "VERIFIED" ? t("Checked") : null,
           ),
         ],
       ]),
       h(
         "p",
         { class: "hint" },
-        "To correct your name or date of birth, contact the lender.",
+        t("To correct your name or date of birth, contact the lender."),
       ),
       contactSlot(),
       more(
-        "Change my mobile number",
+        t("Change my mobile number"),
         form({
           id: "phone",
           fields: [
             {
               name: "newPhone",
-              label: "New mobile number",
+              label: t("New mobile number"),
               type: "tel",
-              hint: "Start with +686",
+              hint: t("Start with +686"),
             },
             {
               name: "currentPassword",
-              label: "Your password",
+              label: t("Your password"),
               type: "password",
               autocomplete: "current-password",
             },
           ],
-          submit: "Send a code to the new number",
+          submit: t("Send a code to the new number"),
           onsubmit: async (v) => {
             const { changeId } = await post("/auth/phone/start", v);
             const d = dialog(
-              "Confirm the new number",
+              t("Confirm the new number"),
               form({
                 id: "phone-code",
                 fields: [
                   {
                     name: "code",
-                    label: "Code from the text message",
+                    label: t("Code from the text message"),
                     inputmode: "numeric",
                     maxlength: 6,
                     autocomplete: "one-time-code",
                   },
                 ],
-                submit: "Change number",
+                submit: t("Change number"),
                 secondary: h(
                   "button",
                   { type: "button", class: "plain", onclick: () => d.close() },
-                  "Cancel",
+                  t("Cancel"),
                 ),
                 onsubmit: async (c) => {
                   await post("/auth/phone/verify", { changeId, code: c.code });

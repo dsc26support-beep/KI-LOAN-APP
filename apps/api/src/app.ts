@@ -68,6 +68,7 @@ import {
   installManifest,
   saveBusiness,
 } from "./profile";
+import { getWording, kiribatiOffered, saveWording } from "./wording";
 import { registerStart, registerVerify } from "./registration";
 import { resetStart, resetVerify } from "./passwordReset";
 import { phoneChangeStart, phoneChangeVerify } from "./phoneChange";
@@ -249,12 +250,20 @@ export function createApp(cfg: AppConfig) {
         );
       const db = cfg.auth.db;
       if (m === "GET" && path === "/business-profile") {
-        // public, except payment instructions, which need a valid sign-in
+        // public, except payment instructions and most of the lender's own words, which need a valid sign-in
         const token = cookieValue(req.headers.get("cookie"), SESSION_COOKIE);
         const known =
           !!token &&
           !!(await verifySession(db, token, cfg.auth.pepper, cfg.auth.now()));
-        return respond(200, await getBusiness(db, known), requestId);
+        return respond(
+          200,
+          {
+            ...(await getBusiness(db, known)),
+            ...(await getWording(db, known)),
+            kiribati: kiribatiOffered(cfg.env?.appEnv),
+          },
+          requestId,
+        );
       }
       if (m === "GET" && path === "/business-profile/manifest") {
         const headers = new Headers(SECURITY_HEADERS);
@@ -276,7 +285,13 @@ export function createApp(cfg: AppConfig) {
         headers.set("content-security-policy", "default-src 'none'; sandbox");
         return new Response(png, { status: 200, headers });
       }
-      if (m === "POST" && path === "/business-profile") {
+      const save =
+        path === "/business-profile"
+          ? saveBusiness
+          : path === "/business-profile/wording"
+            ? saveWording
+            : null;
+      if (m === "POST" && save) {
         const a = await requireRole(req, "OWNER", true);
         requireStepUp(a);
         const now = cfg.auth.now();
@@ -301,7 +316,7 @@ export function createApp(cfg: AppConfig) {
             "RATE_LIMITED",
             "Too many changes; try again later",
           );
-        const r = await saveBusiness(
+        const r = await save(
           {
             db,
             actor: { userId: a.ctx.userId, role: a.ctx.role },
@@ -309,7 +324,10 @@ export function createApp(cfg: AppConfig) {
             now,
             idempotencyKey,
           },
-          await readJson(req, MAX_PROFILE_BYTES),
+          await readJson(
+            req,
+            save === saveBusiness ? MAX_PROFILE_BYTES : MAX_BODY_BYTES,
+          ),
         );
         return respond(200, r.outcome, requestId);
       }

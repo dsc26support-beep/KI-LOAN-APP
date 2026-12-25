@@ -47,6 +47,7 @@ import {
   toast,
   words,
 } from "./ui.js";
+import { wordingView } from "./wording.js";
 
 const METHOD = {
   name: "method",
@@ -57,6 +58,7 @@ const METHOD = {
     ["OWNER_ENTRY_WITH_EVIDENCE", "I have other proof (attach it)"],
   ],
 };
+
 /* ------------------------------------------------------------ claims */
 
 const rejectClaim = (c) =>
@@ -1890,6 +1892,7 @@ export const ownerViews = {
   },
 
   business: businessView,
+  wording: wordingView,
   products: productsView,
   product: productView,
 

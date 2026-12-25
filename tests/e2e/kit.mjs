@@ -122,12 +122,80 @@ export const sendAndWait = async (page, form) => {
   await page.click(`#${form} button[type=submit]`);
   await page.waitForTimeout(200);
 };
-export async function borrower(page, i) {
+/** Presses the language button and waits for the screen to be drawn again. */
+export async function language(page, to) {
+  await page.click(
+    `#language:text-is("${to === "gil" ? "Kiribati" : "English"}")`,
+  );
+  await page.waitForFunction(
+    (l) => document.querySelector("#main").lang === l,
+    to,
+  );
+  await settle(page);
+}
+/**
+ * Opens the same person's screens with every Kiribati text put in brackets, and returns the words outside them: those were never
+ * translated. `data` is what may stay as it is: names, amounts, dates, numbers and what people typed.
+ */
+export async function untranslated(page, hashes, data) {
+  const ctx = await browser.newContext({
+    storageState: await page.context().storageState(),
+    serviceWorkers: "block",
+  });
+  await ctx.addCookies([{ name: "lang", value: "gil", url: URL_ }]);
+  const q = await ctx.newPage();
+  await q.route("**/js/kiribati.js", async (r) => {
+    const res = await r.fetch();
+    const body = (await res.text()).replace(
+      "export const KIRIBATI =",
+      "const RAW =",
+    );
+    await r.fulfill({
+      response: res,
+      body: `${body}\nexport const KIRIBATI = RAW.map(([e, g]) => [e, "⟦" + g + "⟧"]);`,
+    });
+  });
+  await q.goto(URL_);
+  const left = [];
+  for (const hash of hashes) {
+    await q.evaluate((x) => (location.hash = x), hash);
+    await q.waitForTimeout(150);
+    await settle(q);
+    for (const form of await q.locator("#main form").all())
+      if (hash.startsWith("pay") || !hash) {
+        await form.locator("button[type=submit]").click();
+        await q.waitForTimeout(50);
+      }
+    const found = await q.evaluate(() => {
+      const out = [];
+      const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+      while (w.nextNode()) {
+        const e = w.currentNode.parentElement;
+        if (!e.closest("[lang=en],script,noscript,#brand"))
+          out.push(w.currentNode.textContent);
+      }
+      for (const e of document.querySelectorAll("#main [data-l]"))
+        out.push(e.dataset.l);
+      return out;
+    });
+    for (const f of found) {
+      let s = f;
+      // brackets can be inside each other
+      while (/⟦[^⟦⟧]*⟧/.test(s)) s = s.replace(/⟦[^⟦⟧]*⟧/g, " ");
+      for (const d of data) s = s.replace(d, " ");
+      if (/[A-Za-z]{2}/.test(s)) left.push(`${hash}: ${f.trim()}`);
+    }
+  }
+  await ctx.close();
+  return [...new Set(left)];
+}
+export async function borrower(page, i, atCode) {
   const b = creds.borrowers[i];
   await page.fill("#signin-phone", b.phone);
   await page.fill("#signin-password", b.password);
   await sendAndWait(page, "signin");
   await page.waitForSelector("#signin-code-code");
+  await atCode?.();
   await page.fill("#signin-code-code", text().code);
   await sendAndWait(page, "signin-code");
   await page.waitForSelector("body[data-role=BORROWER]");

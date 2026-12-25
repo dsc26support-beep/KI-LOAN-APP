@@ -92,6 +92,7 @@ for (const s of [
   "holidays",
   "year-2026",
   "business",
+  "wording",
   "products",
   "product-demo-p",
   "security",

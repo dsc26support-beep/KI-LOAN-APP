@@ -16,6 +16,8 @@ import {
   inspect,
   sendAndWait,
   borrower,
+  language,
+  untranslated,
   totp,
   owner,
   main,
@@ -38,8 +40,65 @@ check(
   "focus moves to the first mistake",
 );
 
+/* ---------------------------------------------------- Kiribati, signed out */
+const heading = (page) => page.locator("h1").textContent();
+await p.fill("#signin-phone", "+686 7300");
+await language(p, "gil");
+check((await heading(p)) === "Rin", "sign-in is in Kiribati", await heading(p));
+check(
+  (await p.inputValue("#signin-phone")) === "+686 7300",
+  "changing language keeps what was typed",
+);
+check(
+  (await p.locator("html").getAttribute("lang")) === "gil" &&
+    /not checked yet/.test(await p.locator("#draft").innerText()),
+  "the page says it is Kiribati, and a draft",
+);
+await inspect(p, "k-signin");
+await visit(p, "register", "k-register");
+await visit(p, "reset", "k-reset");
+await visit(p, "owner", "k-owner");
+check(
+  (await heading(p)) === "Lender sign-in" &&
+    /English only/.test(await p.locator("#draft").innerText()),
+  "the lender's sign-in stays in English and says so",
+);
+await p.reload();
+await settle(p);
+check(
+  (await p.locator("html").getAttribute("lang")) === "gil",
+  "the choice is remembered",
+);
+await visit(p, "signin", "k-signin-2");
+await language(p, "en");
+
+const PEOPLE = [
+  ...creds.borrowers.map((b) => b.name ?? b.fullName).filter(Boolean),
+];
+const DATA = [
+  ...PEOPLE.flatMap((n) => n.split(" ")),
+  /\b\d{1,2} (Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec) \d{4}/g,
+  /\b[A-Z]{1,4}-[\w-]+/g,
+  "AUD $",
+  "English",
+  /Demo [\w ]+/gi,
+  // what the lender typed: contact details, how to pay, why a payment was sent back
+  "Example Road, South Tarawa",
+  "Monday to Friday, 9 am to 4 pm",
+  /wallet or bank[^]*reference\./,
+  /The photo is too blurry[^]*clearer one\./,
+];
+const left = await untranslated(p, ["signin", "register", "reset"], DATA);
+check(!left.length, "no English left, signed out", left.join(" | "));
+
 /* ---------------------------------------------------- borrower with a loan */
-await borrower(p, 0);
+await borrower(p, 0, async () => {
+  // the code step must survive a change of language: going back would need a second text message
+  await language(p, "gil");
+  check(await p.isVisible("#signin-code-code"), "still asks for the code");
+  await inspect(p, "k-code");
+  await language(p, "en");
+});
 await inspect(p, "b-home");
 await visit(p, "loans", "b-loan");
 await visit(p, "account", "b-account");
@@ -60,8 +119,41 @@ await p.selectOption("#pay-accountId", { label: "Demo mobile wallet" });
 await p.fill("#pay-provider", "Demo wallet");
 await p.fill("#pay-reference", `E2E-${Date.now()}`);
 await p.setInputFiles("#pay-evidence", png);
+// the answer gets lost, the borrower changes language and presses again: it must still be one report
+await p.route("**/payment-claims", async (r) => {
+  await r.fetch();
+  await r.abort();
+});
+await sendAndWait(p, "pay");
+await p.waitForSelector("#pay .note.bad:not([hidden])");
+await p.unrouteAll();
+await language(p, "gil");
+check(
+  (await p.inputValue("#pay-amountCents")) === "120.50" &&
+    (await p.evaluate(
+      () => document.querySelector("#pay-evidence").files.length === 1,
+    )),
+  "the payment form is still filled in, with its photo",
+);
+await inspect(p, "k-pay");
 await sendAndWait(p, "pay");
 await p.waitForFunction(() => location.hash.startsWith("#loan-"));
+await settle(p);
+check(
+  (await main(p)).split("$120.50").length === 2,
+  "the payment is reported once",
+  await main(p),
+);
+await inspect(p, "k-loan");
+await visit(p, "home", "k-home");
+await visit(p, "account", "k-account");
+const left0 = await untranslated(p, ["home", "loans", "pay", "account"], DATA);
+check(!left0.length, "no English left, with a loan", left0.join(" | "));
+await visit(p, "apply", "k-apply");
+check((await heading(p)) === "Apply for a loan", "applying stays in English");
+await visit(p, "loans", "k-loans");
+await p.click('#language:text-is("English")');
+await p.waitForSelector("h1:text-is('My loan')");
 await settle(p);
 check(/\$120\.50/.test(await main(p)), "reported payment is listed");
 const receipt = await p
@@ -116,6 +208,9 @@ check(p.problems.length === 0, "borrower: no script errors", p.problems.join());
 const p2 = await open(400);
 await borrower(p2, 1);
 await inspect(p2, "b2-home-overdue");
+const fix = await p2.locator('a[href^="#pay-"]').first().getAttribute("href");
+const left2 = await untranslated(p2, ["home", "loans", fix.slice(1)], DATA);
+check(!left2.length, "no English left, payment late", left2.join(" | "));
 await p2.click('a[href^="#pay-"]');
 await settle(p2);
 await inspect(p2, "b2-correct");
@@ -140,6 +235,16 @@ await p3.click('a[href^="#agreement-"]');
 await settle(p3);
 await p3.waitForSelector("#accept-read");
 await inspect(p3, "b4-agreement");
+const agreed = await main(p3);
+await p3.click('#language:text-is("Kiribati")');
+await p3.waitForFunction(() => document.documentElement.lang === "gil");
+await p3.waitForSelector("#accept-read");
+await settle(p3);
+check(
+  (await main(p3)) === agreed,
+  "the agreement reads exactly the same after choosing Kiribati",
+);
+await inspect(p3, "k-agreement");
 await sendAndWait(p3, "accept");
 check(
   /Tick/.test(await p3.locator("#accept-read-e").textContent()),
@@ -158,6 +263,8 @@ check(p3.problems.length === 0, "borrower 4: no errors", p3.problems.join());
 const p4 = await open();
 await borrower(p4, 2);
 await inspect(p4, "b3-home-closed");
+const left4 = await untranslated(p4, ["home", "loans"], DATA);
+check(!left4.length, "no English left, loan closed", left4.join(" | "));
 await visit(p4, "apply", "b3-apply");
 check(
   /12\.5% each fortnight for fortnights 1 to 2/.test(await main(p4)) &&

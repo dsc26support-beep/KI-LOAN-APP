@@ -1,4 +1,5 @@
 import { ApiError, newKey } from "./api.js";
+import { t } from "./lang.js";
 import { signedCents } from "./statement.js";
 
 /* Small DOM helpers. Text always goes in as text nodes, never as HTML, so server or user text cannot become markup. */
@@ -96,7 +97,7 @@ const STATUS = {
   NOT_FUNDED: ["Not paid out yet", "quiet"],
 };
 export const words = (code) =>
-  STATUS[code]?.[0] ??
+  (STATUS[code] && t(STATUS[code][0])) ??
   String(code ?? "–")
     .toLowerCase()
     .replace(/_/g, " ")
@@ -136,7 +137,7 @@ export const facts = (rows) =>
 /** Rows that become cards on a phone. `cols` = [heading, cell, "num"?] */
 export function table(caption, cols, rows, empty) {
   if (!rows.length)
-    return h("p", { class: "empty" }, empty ?? "Nothing here yet.");
+    return h("p", { class: "empty" }, empty ?? t("Nothing here yet."));
   return h(
     "table",
     { class: "rows" },
@@ -200,8 +201,8 @@ const PLAIN = {
 };
 export const errorText = (e) =>
   e instanceof ApiError
-    ? (PLAIN[e.code] ?? e.message)
-    : "Something went wrong on this page. Reload it and try again.";
+    ? t(PLAIN[e.code] ?? e.message)
+    : t("Something went wrong on this page. Reload it and try again.");
 
 let toastTimer;
 export function toast(text) {
@@ -245,7 +246,7 @@ export const confirmBox = (heading, lines, yes) =>
           h(
             "button",
             { type: "button", class: "plain", onclick: () => d.close("no") },
-            "Go back",
+            t("Go back"),
           ),
         ),
       ),
@@ -257,9 +258,15 @@ export const confirmBox = (heading, lines, yes) =>
 
 /** Money accounts for a list. With more than one, nothing is preselected: a wrong account must never be the default. */
 export const accountOptions = (accounts) => [
-  ...(accounts.length > 1 ? [["", "Choose an account"]] : []),
+  ...(accounts.length > 1 ? [["", t("Choose an account")]] : []),
   ...accounts.map((a) => [a.id, a.label]),
 ];
+
+/** The server's "min 10 characters" in words. */
+const tooShort = (v) => {
+  const n = /^(?:min|at least) (\d+) characters$/.exec(v)?.[1];
+  return n && t("Write at least {n} characters", { n });
+};
 
 let formSeq = 0;
 
@@ -335,7 +342,7 @@ export function form({
       "label",
       { for: iid },
       label,
-      optional && h("span", { class: "opt" }, " (optional)"),
+      optional && h("span", { class: "opt" }, t(" (optional)")),
     );
     const help = hint && h("p", { class: "hint", id: `${iid}-h` }, hint);
     if (type === "check")
@@ -365,7 +372,7 @@ export function form({
       if (f.type === "check") {
         out[f.name] = el.checked;
         if (!el.checked && !f.optional)
-          bad[f.name] = "Tick this box to continue";
+          bad[f.name] = t("Tick this box to continue");
         continue;
       }
       if (f.type === "file") {
@@ -382,31 +389,32 @@ export function form({
             ].includes(file.type)
           )
             bad[f.name] = pdf
-              ? "Choose a photo (PNG, JPEG, WebP) or a PDF"
+              ? t("Choose a photo (PNG, JPEG, WebP) or a PDF")
               : "Choose a picture (PNG, JPEG or WebP)";
           else if (file.size > 5 * 1024 * 1024)
-            bad[f.name] = "That file is larger than 5 MB";
-        } else if (!f.optional) bad[f.name] = "Choose a file";
+            bad[f.name] = t("That file is larger than 5 MB");
+        } else if (!f.optional) bad[f.name] = t("Choose a file");
         continue;
       }
       const v = f.type === "password" ? el.value : el.value.trim();
       if (!v) {
         if (!f.optional)
-          bad[f.name] =
-            `${f.options ? "Choose" : "Enter"} ${f.label.charAt(0).toLowerCase()}${f.label.slice(1)}`;
+          bad[f.name] = t(f.options ? "Choose {field}" : "Enter {field}", {
+            field: f.label.charAt(0).toLowerCase() + f.label.slice(1),
+          });
         continue;
       }
       if (f.type === "money") {
         const c = parseMoney(v);
         if (c === null || c <= 0)
-          bad[f.name] = "Enter an amount like 250 or 250.50";
+          bad[f.name] = t("Enter an amount like 250 or 250.50");
         else out[f.name] = c;
       } else if (f.type === "balance") {
         const c = signedCents(v);
         if (c === null) bad[f.name] = "Enter an amount like 250.50 or -20";
         else out[f.name] = c;
       } else if (f.minlength && v.length < f.minlength)
-        bad[f.name] = `Write at least ${f.minlength} characters`;
+        bad[f.name] = t("Write at least {n} characters", { n: f.minlength });
       else out[f.name] = v;
     }
     return { out, bad };
@@ -444,7 +452,7 @@ export function form({
     if (Object.keys(bad).length) return show(bad);
     show({});
     btn.disabled = true;
-    btn.textContent = "Working…";
+    btn.textContent = t("Working…");
     try {
       await onsubmit(out, key);
       key = newKey();
@@ -455,17 +463,27 @@ export function form({
       for (const [k, v] of Object.entries(e.fields ?? {}))
         if (inputs[k])
           known[k] = /^(invalid|required|weak|future)$/.test(v)
-            ? e.message
-            : v.replace(
-                /^(min|at least) (\d+) characters$/,
-                "Write at least $2 characters",
-              );
+            ? t(e.message)
+            : tooShort(v) || t(v);
       show(known, errorText(e));
     } finally {
       btn.disabled = false;
       btn.textContent = submit;
     }
   });
+  /** Carries on from the same form drawn in another language, also with a sending that was never confirmed. */
+  el.takeOver = (old) => {
+    key = old.pendingKey();
+    for (const f of old.elements) {
+      const mine = f.name && inputs[f.name];
+      if (!mine) continue;
+      if (f.type === "checkbox") mine.checked = f.checked;
+      else if (f.type === "file") mine.files = f.files;
+      else mine.value = f.value;
+    }
+    el.dispatchEvent(new Event("input"));
+  };
+  el.pendingKey = () => key;
   el.fill = (values) => {
     for (const [k, v] of Object.entries(values))
       if (inputs[k]) inputs[k].value = v;
@@ -486,12 +504,12 @@ export function actionButton(text, run, cls) {
       if (e.code !== "UNCONFIRMED") key = newKey();
       if (!(e instanceof ApiError)) console.error(e);
       dialog(
-        "That did not go through",
+        t("That did not go through"),
         h(
           "form",
           { method: "dialog" },
           h("p", { role: "alert" }, errorText(e)),
-          h("div", { class: "actions" }, h("button", {}, "OK")),
+          h("div", { class: "actions" }, h("button", {}, t("OK"))),
         ),
       );
     } finally {
