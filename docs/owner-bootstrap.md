@@ -56,6 +56,9 @@ It asks for the password and a code from the new authenticator, then gives 10 ne
 If the person asking is not demonstrably the owner, do not run it: recovery hands the account to whoever holds database access.
 
 ## Doing this for a real D1 (NOT built)
+For a NEW lender's copy this is not needed: the sign-in is made in a local file, which is then loaded into the empty D1
+(`docs/new-lender.md`). What follows is about a D1 already in use, for example to recover an owner.
+
 Needed before it can be done, each requiring the owner's approval: a Cloudflare account and D1 database; migrations applied with
 `wrangler d1 migrations apply` (the repo's `migrations/` is the source); a verified way to run the same library calls against the remote
 database with atomic batches (a one-off authenticated Worker invocation or the D1 HTTP API, neither verified); and the Worker secrets set so the CLI
