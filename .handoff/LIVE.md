@@ -1,11 +1,11 @@
 # handoff: loan products screen
-updated: 2026-12-24 | branch: claude/loan-products (from main, which has PRs 5 and 6) | draft PR open, not merged
+updated: 2026-12-25 | branch: claude/loan-products (from main, which has PRs 5 and 6) | PR 7 draft (base main), not merged
 
 ## goal
 Loan-management PWA for a small lender in South Tarawa. This round: lender sets up own loan products and fees. Fake data only.
 
 ## next-steps
-1. Confirm the 3 GitHub checks on the draft PR.
+1. GitHub: all 3 checks passed on bf1c7ca; confirm them on the newest commit (hosted check + this file only).
 2. Merge only when the owner asks.
 3. After that, in recommended order: own wording and Kiribati language; feature switches; staff sign-ins; setup script for a new lender's copy.
 
@@ -13,7 +13,8 @@ Loan-management PWA for a small lender in South Tarawa. This round: lender sets 
 - done: migration 0023 (terms immutable, products.row_version, status = offered or not); `apps/api/src/lending/products.ts`; routes `/products`, `/:id`, `/:id/{change,offer,stop}`
 - done: `js/products.js` (pages, shared term rows), `js/terms.js` (sums, words); Settings tab "Loan products"; borrower sees cost before applying
 - done: tsc clean; vitest 509; `e2e` 447; `e2e:lender` 625
-- hosted demo and preview artifact: updated this round (see PR/chat for the result)
+- done: hosted demo has 0023 and the new code; hosted check passed incl. product pages; private preview artifact updated
+- unverified: adding or changing a product on the hosted demo (done only on local copies)
 - unverified: any browser but Chromium; real phones
 
 ## decisions
