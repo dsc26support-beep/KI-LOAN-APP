@@ -533,7 +533,39 @@ check(
 );
 await o.unrouteAll();
 
+/* ---------------------------------------------------- the lender's own words */
+await visit(o, "wording", "lx-wording");
+check(
+  !(await o.locator("#language").count()),
+  "the lender has no language button",
+);
+await o.fill("#wording-welcomeEn", "Now pay to account 0012345");
+await sendAndWait(o, "wording");
+await o.waitForFunction(
+  () => document.querySelector("#wording-welcomeEn-e").textContent,
+);
+check(
+  /under Your business/.test(
+    await o.locator("#wording-welcomeEn-e").textContent(),
+  ),
+  "an account number is refused in a friendly message",
+);
+await o.fill("#wording-welcomeEn", "Our office is open until 4.");
+await o.fill("#wording-welcomeGil", "Mauri! Sample Kiribati words.");
+await sendAndWait(o, "wording");
+await o.waitForSelector("#toast.show");
+await settle(o);
+check(
+  (await o.inputValue("#wording-welcomeEn")) === "Our office is open until 4.",
+  "the words are saved",
+);
+
 const own = await open(360);
+await own.waitForSelector("text=Our office is open until 4.");
+await own.click('#language:text-is("Kiribati")');
+await own.waitForSelector("text=Mauri! Sample Kiribati words.");
+await own.click('#language:text-is("English")');
+await own.waitForSelector("h1:text-is('Sign in')");
 await own.waitForSelector("#brand-name:text-is('Te Mwane Lending')");
 await own.waitForSelector("text=Contact Te Mwane Lending");
 await inspect(own, "lx-signin-own-look");
@@ -678,6 +710,7 @@ await settle(o);
 await o.setViewportSize({ width: 360, height: 740 });
 for (const s of [
   "business",
+  "wording",
   "products",
   "product",
   productHash,

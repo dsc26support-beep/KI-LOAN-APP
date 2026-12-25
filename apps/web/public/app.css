@@ -92,6 +92,7 @@ section { margin: 2.25rem 0; }
 .bar .f { background: var(--coral); }
 .owed dl { margin: 0 0 12px; }
 .owed dl div { display: flex; justify-content: space-between; gap: 16px; padding: 4px 0; }
+.owed dd { flex: none; white-space: nowrap; }
 .owed dt::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-right: 10px; background: var(--act); }
 .owed dt.i::before { background: var(--sun); }
 .owed dt.f::before { background: var(--coral); }

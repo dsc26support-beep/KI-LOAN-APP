@@ -1,5 +1,6 @@
 import { ApiError, get, post } from "./api.js";
 import { palette } from "./brand.js";
+import { t } from "./lang.js";
 import {
   confirmBox,
   date,
@@ -93,11 +94,11 @@ const call = (phone) =>
 export const contactDetails = (b) =>
   (b.phone || b.address || b.hours) &&
   section(
-    `Contact ${b.name}`,
+    t("Contact {name}", { name: b.name }),
     facts([
-      b.phone && ["Phone", call(b.phone)],
-      b.address && ["Address", lines(b.address)],
-      b.hours && ["Open", lines(b.hours)],
+      b.phone && [t("Phone"), call(b.phone)],
+      b.address && [t("Address"), lines(b.address)],
+      b.hours && [t("Open"), lines(b.hours)],
     ]),
   );
 /** Fills itself in when the details arrive, so no page has to wait for them. */
@@ -112,12 +113,15 @@ export const payInstructions = (b) =>
   h(
     "div",
     { class: "note" },
-    h("h2", {}, "How to pay"),
+    h("h2", {}, t("How to pay")),
     h("p", { class: "lines" }, b.payHow),
     h(
       "p",
       { class: "hint" },
-      `These instructions have been the same since ${date(tarawaDay(b.payHowSince))}. If anybody tells you to pay somewhere else, check with the lender first.`,
+      t(
+        "These instructions have been the same since {date}. If anybody tells you to pay somewhere else, check with the lender first.",
+        { date: date(tarawaDay(b.payHowSince)) },
+      ),
     ),
   );
 const tarawaDay = (iso) =>
@@ -132,6 +136,7 @@ export const settingsNav = (here) =>
     [
       ["business", "Your business"],
       ["products", "Loan products"],
+      ["wording", "Wording"],
       ["security", "Security"],
     ].map(([k, t]) => {
       const a = link(k, t);

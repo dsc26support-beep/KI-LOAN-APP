@@ -15,6 +15,7 @@
     "demo:code": "tsx scripts/demo-server.ts code",
     "e2e": "tsx tests/e2e/walk.mjs",
     "e2e:lender": "tsx tests/e2e/lender.mjs",
+    "translations": "tsx scripts/translations.ts",
     "web:version": "tsx scripts/web-version.ts",
     "preview:build": "tsx scripts/build-preview.mjs",
     "hosted:prepare": "tsx scripts/hosted-demo-data.ts",

@@ -87,11 +87,11 @@ export async function installManifest(db: Db) {
   };
 }
 
-const bad = (field: string, message: string) =>
+export const bad = (field: string, message: string) =>
   new AppError(422, "VALIDATION", message, { [field]: message });
 
 /** Tidy text or null. Characters that are invisible or reverse the reading direction could disguise an account number. */
-function clean(
+export function clean(
   b: Record<string, unknown>,
   k: string,
   max: number,
