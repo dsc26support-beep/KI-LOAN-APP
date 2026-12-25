@@ -13,7 +13,7 @@ Nothing here has been run against a real Cloudflare database. The first run on C
 | D. Nightly copy to Cloudflare file storage (R2) | Free to 10 GB a month, then paid | a mistake, a deleted database. Not a lost account | **Yes**: a new Cloudflare resource, and R2 must be switched on for the account |
 | E. Workers Paid plan: 30 days of Time Travel | Paid | a mistake noticed late | **Yes**: a paid service |
 
-Use **A and B together** from the first day. C is the best next step if daily exports are being missed. Only A and B are in place.
+Use **A and B together** from the first day. The owner chose B by hand, every day (26 December 2026, Tarawa time). C is the best next step if exports are being missed.
 
 Sources, read on 25 December 2026 through search results (this machine could not open the pages, so check them again before launch):
 [Time Travel](https://developers.cloudflare.com/d1/reference/time-travel/),
