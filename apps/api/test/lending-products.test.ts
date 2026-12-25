@@ -350,13 +350,23 @@ describe("the safety lock on rates and fees", () => {
     const made = await add(app, o);
     const id = made.data.productId as string;
     await db.run(
-      "INSERT INTO compliance_reviews(id,scope,jurisdiction,reviewer,review_date,expiry_date,evidence_sha256,decision,created_at) VALUES ('cr','rates','KI','Fake Reviewer','2026-12-01','2027-12-01',?,'APPROVED','t')",
-      ["a".repeat(64)],
+      "INSERT INTO compliance_reviews(id,scope,jurisdiction,reviewer,review_date,expiry_date,evidence_sha256,decision,created_at,product_version_id) VALUES ('cr','rates','KI','Fake Reviewer','2026-12-01','2027-12-01',?,'APPROVED','t',?)",
+      ["a".repeat(64), made.data.productVersionId as string],
     );
     await db.run(
-      "UPDATE product_versions SET compliance_review_id = 'cr', holiday_calendar_reviewed = 1 WHERE id = ?",
+      "UPDATE product_versions SET compliance_review_id = 'cr' WHERE id = ?",
       [made.data.productVersionId as string],
     );
+    for (const y of ["2026", "2027"]) {
+      await db.run(
+        "INSERT INTO holidays(date,name,created_by,created_at) VALUES (?,'Sample day','owner','t')",
+        [`${y}-12-25`],
+      );
+      await db.run(
+        "INSERT INTO holiday_confirmations(id,year,holiday_count,source,confirmed_by,created_at) VALUES (?,?,1,'Sample notice','owner','t')",
+        [y, y],
+      );
+    }
     expect(
       (
         await call(app, o, "POST", `/products/${id}/offer`, {

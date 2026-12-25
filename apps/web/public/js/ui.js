@@ -299,6 +299,7 @@ export function form({
       value,
       options,
       optional,
+      maxMb: _,
       ...rest
     } = f;
     const common = {
@@ -384,8 +385,8 @@ export function form({
             bad[f.name] = pdf
               ? "Choose a photo (PNG, JPEG, WebP) or a PDF"
               : "Choose a picture (PNG, JPEG or WebP)";
-          else if (file.size > 5 * 1024 * 1024)
-            bad[f.name] = "That file is larger than 5 MB";
+          else if (file.size > (f.maxMb ?? 5) * 1024 * 1024)
+            bad[f.name] = `That file is larger than ${f.maxMb ?? 5} MB`;
         } else if (!f.optional) bad[f.name] = "Choose a file";
         continue;
       }

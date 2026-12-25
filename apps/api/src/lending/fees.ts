@@ -79,6 +79,17 @@ export async function defineFee(
           "PRODUCT_IN_USE",
           "Somebody has already applied under these terms; change the loan product instead",
         );
+      if (
+        await c.db.first(
+          "SELECT 1 AS x FROM compliance_reviews WHERE product_version_id = ? LIMIT 1",
+          [i.productVersionId],
+        )
+      )
+        throw new AppError(
+          409,
+          "TERMS_CHECKED",
+          "These terms have been legally checked; change the loan product instead",
+        );
       const id = `FEE-${randomToken(8)}`;
       return {
         statements: [

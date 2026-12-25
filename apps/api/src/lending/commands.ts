@@ -61,7 +61,7 @@ export async function requireGate(
   try {
     assertReleaseGate(
       gateEnv(c),
-      await loadGateProduct(c.db, productVersionId),
+      await loadGateProduct(c.db, productVersionId, tarawaDate(c.now)),
     );
   } catch (e) {
     if (e instanceof ReleaseGateError)
@@ -1085,7 +1085,7 @@ async function buildPayment(
   const pv = (await loadProductVersion(c.db, loan.product_version_id))!;
   const accrualAllowed = evaluateReleaseGate(
     gateEnv(c),
-    await loadGateProduct(c.db, pv.id),
+    await loadGateProduct(c.db, pv.id, tarawaDate(c.now)),
   ).allowed;
   const plan = (await loadRatePlan(c.db, pv.id, pv.synthetic === 1))!;
   const accruals: { trancheId: string; cumulative: number; inc: number }[] = [];

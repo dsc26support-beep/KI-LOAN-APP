@@ -77,6 +77,7 @@ const blocked = (p) =>
       {},
       blockedWords(p.blockedBy).map((t) => h("li", {}, t)),
     ),
+    h("p", {}, link(`check-${p.versionId}`, "Record a legal check")),
   );
 
 export async function productsView() {

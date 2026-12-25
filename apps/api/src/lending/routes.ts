@@ -85,6 +85,12 @@ import {
   setBorrowerVerification,
 } from "./portal";
 import {
+  confirmHolidays,
+  legalCheck,
+  legalOverview,
+  recordReview,
+} from "./legal";
+import {
   changeProduct,
   createProduct,
   getProduct,
@@ -501,6 +507,30 @@ const ROUTES: Route[] = [
     pattern: "/holidays",
     who: "OWNER",
     handle: ({ c }) => listHolidays(c.db),
+  },
+  {
+    method: "POST",
+    pattern: "/holidays/confirm",
+    who: "OWNER",
+    handle: async ({ c, b }) => out(await confirmHolidays(c, await b())),
+  },
+  {
+    method: "GET",
+    pattern: "/legal",
+    who: "OWNER",
+    handle: ({ c }) => legalOverview(c),
+  },
+  {
+    method: "GET",
+    pattern: "/legal/:id",
+    who: "OWNER",
+    handle: ({ c, id }) => legalCheck(c, id),
+  },
+  {
+    method: "POST",
+    pattern: "/legal/:id/reviews",
+    who: "OWNER",
+    handle: async ({ c, id, b }) => out(await recordReview(c, id, await b())),
   },
   {
     method: "POST",
@@ -1173,10 +1203,11 @@ function matchPattern(pattern: string, path: string): string | null {
 
 /** Paths this module owns. Anything else is not a lending route. */
 export const isLendingPath = (path: string) =>
-  /^\/(loans|payments|payment-claims|applications|agreements|tranches|products|product-versions|business|bank|periods|financial-accounts|year-end|borrowers)\//.test(
+  /^\/(loans|payments|payment-claims|applications|agreements|tranches|products|product-versions|business|bank|periods|financial-accounts|year-end|borrowers|legal|holidays)\//.test(
     path,
   ) ||
   [
+    "/legal",
     "/holidays",
     "/loans",
     "/applications",

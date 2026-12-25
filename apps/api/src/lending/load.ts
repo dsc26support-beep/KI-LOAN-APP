@@ -13,7 +13,6 @@ export interface ProductVersionRow {
   max_cents: number;
   grace_days: number;
   compliance_review_id: string | null;
-  holiday_calendar_reviewed: number;
 }
 
 export async function loadProductVersion(
@@ -21,7 +20,7 @@ export async function loadProductVersion(
   id: string,
 ): Promise<ProductVersionRow | null> {
   return db.first<ProductVersionRow>(
-    "SELECT id, synthetic, duration_unit, min_cents, max_cents, grace_days, compliance_review_id, holiday_calendar_reviewed FROM product_versions WHERE id = ?",
+    "SELECT id, synthetic, duration_unit, min_cents, max_cents, grace_days, compliance_review_id FROM product_versions WHERE id = ?",
     [id],
   );
 }
@@ -51,10 +50,31 @@ export async function loadRatePlan(
   };
 }
 
+/** The years whose public holidays must be confirmed: this one, and from 1 December the next one too, as new due dates reach into it. */
+export const holidayYears = (today: string): string[] => {
+  const y = today.slice(0, 4);
+  return today.slice(5, 7) === "12" ? [y, String(Number(y) + 1)] : [y];
+};
+
+/** Confirmed means: somebody said the list was complete when it had exactly the holidays it has now. */
+export async function holidaysConfirmed(
+  db: Db,
+  today: string,
+): Promise<boolean> {
+  const years = holidayYears(today);
+  const r = await db.first<{ n: number }>(
+    `SELECT COUNT(DISTINCT c.year) AS n FROM holiday_confirmations c WHERE c.year IN (SELECT value FROM json_each(?))
+      AND c.holiday_count = (SELECT COUNT(*) FROM holidays h WHERE substr(h.date,1,4) = c.year)`,
+    [JSON.stringify(years)],
+  );
+  return r?.n === years.length;
+}
+
 /** Maps DB rows to the pure gate input. Anything missing stays undefined so the gate fails closed. */
 export async function loadGateProduct(
   db: Db,
   productVersionId: string,
+  today: string,
 ): Promise<ProductVersionForGate | undefined> {
   const pv = await loadProductVersion(db, productVersionId);
   if (!pv) return undefined;
@@ -67,8 +87,8 @@ export async function loadGateProduct(
         evidence_sha256: string;
         decision: "APPROVED" | "REJECTED" | "PENDING";
       }>(
-        "SELECT reviewer, review_date, expiry_date, jurisdiction, evidence_sha256, decision FROM compliance_reviews WHERE id = ?",
-        [pv.compliance_review_id],
+        "SELECT reviewer, review_date, expiry_date, jurisdiction, evidence_sha256, decision FROM compliance_reviews WHERE id = ? AND product_version_id = ?",
+        [pv.compliance_review_id, pv.id],
       )
     : null;
   return {
@@ -86,7 +106,7 @@ export async function loadGateProduct(
           decision: review.decision,
         }
       : undefined,
-    holidayCalendarReviewed: pv.holiday_calendar_reviewed === 1,
+    holidayCalendarReviewed: await holidaysConfirmed(db, today),
   };
 }
 
