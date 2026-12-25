@@ -5,7 +5,7 @@ updated: 2026-12-25 | branch: claude/legal-reminders (from main, which has PR 11
 Loan-management PWA for a small lender in South Tarawa. This round: Today page warns before a legal check or holiday year runs out. Fake data only.
 
 ## next-steps
-1. Owner is asked: merge PR 12 into main? Merge only on their yes.
+1. Owner was asked "merge the reminders PR (12) into main?"; awaiting answer. Merge only on their yes, once the 3 GitHub checks pass on the newest commit (commits after f52fbff only touch this file).
 2. PRs 8 (new lender copy script), 9 (backups, production guide), 10 (Kiribati wording) come from OTHER project threads. Do not edit or merge without the owner's ask.
 3. PR 10 overlaps main: merge main in, fix business.js, owner.js, ui.js, sw.js, hosted-check, lender.mjs, README, traceability; rerun web:version. Rename its migration 0024_wording to 0025, because 0024_legal_checks is merged and applied on the hosted demo. Offered to the owner, not answered; its own thread may still be working on it.
 4. Later: feature switches; staff sign-ins; storing the signed document (needs R2, may cost money); reminders by email or text (paid, needs approval).
