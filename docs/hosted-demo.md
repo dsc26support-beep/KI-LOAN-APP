@@ -21,5 +21,7 @@ First deployed on 22 December 2026 through the Cloudflare API rather than with w
 
 Later code changes: `npm run check`, `npm run web:version`, new migrations with `npx wrangler d1 migrations apply DB --env staging --remote`, then step 4 without `--secrets-file`.
 
+Backups: `docs/backup-and-restore.md` with `--env staging`. Not run against this copy yet; never restore over it.
+
 ## Remove it
 `npx wrangler delete --env staging` and `npx wrangler d1 delete kiribati-loans-staging`. This removes the copy and its fake data for good.

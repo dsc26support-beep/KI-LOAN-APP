@@ -67,6 +67,7 @@ export async function applyMigrations(
   db: FileDb,
   migrationsDir: string,
   now: () => string = () => new Date().toISOString(),
+  only: (name: string) => boolean = () => true,
 ): Promise<string[]> {
   db.exec(
     "CREATE TABLE IF NOT EXISTS operator_migrations (name TEXT PRIMARY KEY, applied_at TEXT NOT NULL)",
@@ -80,7 +81,7 @@ export async function applyMigrations(
   for (const f of readdirSync(migrationsDir)
     .filter((n) => /^\d{4}_.+\.sql$/.test(n))
     .sort()) {
-    if (done.has(f)) continue;
+    if (done.has(f) || !only(f)) continue;
     db.exec("BEGIN");
     try {
       db.exec(readFileSync(join(migrationsDir, f), "utf8"));

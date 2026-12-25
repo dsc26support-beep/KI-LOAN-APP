@@ -12,7 +12,7 @@ npm ci
 npm run typecheck
 npm test
 ```
-Expected: typecheck prints nothing; `Tests 534 passed (534)` (the D1 tests start a local workerd via miniflare and take a few seconds).
+Expected: typecheck prints nothing; `Tests 548 passed (548)` (the D1 tests start a local workerd via miniflare and take a few seconds).
 
 GitHub runs all of this, plus both browser walks below, on every pull request and every change to `main` (`.github/workflows/tests.yml`). It uses fake data, needs no secrets and deploys nothing.
 
@@ -39,6 +39,8 @@ open **Settings > Your business** to set the name, logo, main colour, contact de
 - `tests/helpers/lending-fixtures.ts` shared synthetic fixtures for the lending tests (seed data, funded-loan builders, HTTP helpers); the tests themselves are `apps/api/test/lending-*.test.ts`, one file per area
 - `scripts/operator.ts` operator CLI (`npm run operator -- --help`): migrate a local DB file, create/confirm/recover the owner. Local SQLite only; see `docs/owner-bootstrap.md`
 - `tests/db/` migration invariant tests (SQLite stand-in; must be re-run on real D1 before relying on them)
+- `scripts/backup.ts` encrypted backups and restore (`npm run backup -- --help`); see `docs/backup-and-restore.md`
+- `docs/production-guide.md` every step before real borrower data may be used
 - `docs/traceability.md` requirement status, plan, assumptions
 
 ## Safety rules in effect
